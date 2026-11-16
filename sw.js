@@ -1,6 +1,6 @@
 // Offline-Speicher für das Haushaltsbuch: die Seite selbst, Symbole, Schriften.
 // Die Daten liegen nicht hier, sondern im Browser-Speicher des Geräts.
-const CACHE = 'haushalt-v3';
+const CACHE = 'haushalt-v4';
 const SEITE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

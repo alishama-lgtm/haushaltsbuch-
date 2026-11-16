@@ -176,6 +176,11 @@ button { font: inherit; cursor: pointer; }
 .fix-sum > div { padding: 12px 0; border-top: 1px solid var(--line); }
 .fix-sum > div:first-child { border-top: 0; padding-top: 0; }
 .fix-sum .n { font-family: var(--font-display); font-size: 30px; font-weight: 700; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips .chip { font-size: 15px; padding: 8px 12px; color: var(--ink); }
+.pruef { border-color: var(--warn-ink); }
+.pruef .pp { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.pruef .pp:first-child { border-top: 0; padding-top: 0; }
 .vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
 .foto-btn { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .hbars { display: flex; flex-direction: column; gap: 10px; }
@@ -222,7 +227,7 @@ details.how .kv { font-size: 15px; }
     <div class="card"><h3>Haushaltsbuch wird geladen …</h3><p class="muted">Hier erscheinen gleich eure Zahlungen, Einnahmen, Budgets und der Monatsplan.</p>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot"><span>Gespeichert nur auf diesem Gerät · Version 3</span><span id="gespeichert">—</span></footer>
+  <footer class="foot"><span>Gespeichert nur auf diesem Gerät · Version 4</span><span id="gespeichert">—</span></footer>
 </div>
 <div id="veil" class="veil" hidden></div>
 <div id="toast" class="toast" hidden></div>
@@ -247,7 +252,7 @@ const S = {
   sample: null, bildOk: false, bildTypen: 'image/*',
   schnell: null, offenerBereich: null, importVorschau: null, importFehler: '',
 };
-const schnellLeer = () => ({ betrag: '', titel: '', bereich: 'lebensmittel', quelle: 'konto', datum: null, status: '', laeuft: false });
+const schnellLeer = () => ({ betrag: '', titel: '', bereich: 'lebensmittel', bereichManuell: false, quelle: 'konto', datum: null, status: '', laeuft: false });
 S.schnell = schnellLeer();
 
 /* ───────── Helfer ───────── */
@@ -368,6 +373,7 @@ function rechnen() {
     let k = Number(a.konto) || 0, c = Number(a.bar) || 0;
     for (const b of S.buchungen) {
       if (!b.erledigt || !b.erledigtAm || b.erledigtAm <= a.am) continue;
+      if (b.art === 'umbuchung') { const u = Number(b.betrag) || 0; if (b.richtung === 'bar-konto') { c -= u; k += u; } else { k -= u; c += u; } continue; }
       const v = (b.art === 'einnahme' ? 1 : -1) * (Number(b.betrag) || 0);
       if (b.quelle === 'bar') c += v; else k += v;
     }
@@ -402,6 +408,12 @@ function rechnen() {
     w.nochTage = w.jetzt ? tageZwischen(t, w.bis) + 1 : (w.vorbei ? 0 : w.tage);
   });
   R.dieseWoche = R.wochen.find(w => w.jetzt) || null;
+  // Was im Zyklus fürs Einkaufen noch frei ist, gleichmäßig auf die restlichen Tage. Wurde vorher mehr ausgegeben, wird es pro Tag weniger.
+  R.tageRest = t > z.bis ? 0 : tageZwischen(t < z.von ? z.von : t, z.bis) + 1;
+  R.lmFrei = lm ? lm.frei : null;
+  R.proTag = lm && R.tageRest > 0 ? r2(Math.max(0, lm.frei) / R.tageRest) : 0;
+  R.normalProTag = r2(E.wochenbudget / 7);
+  R.wochen.forEach(w => { if (!w.vorbei) w.nochFrei = r2(R.proTag * w.nochTage); });
   return R;
 }
 
@@ -427,6 +439,29 @@ function faelligkeiten(f, E) {
 
 /* Schon als Zahlung da? Gleiche Fixkosten-Zeile, oder gleicher Name am selben Tag (von Hand eingetragen) */
 const gleicherName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+/* Gleiche Geschäfte trotz Schreibweise erkennen. Nur für Vorschläge und Auswertung, die Einträge bleiben wie geschrieben. */
+const ALIAS = { hoffer: 'hofer', lidel: 'lidl', macdonald: 'mcdonalds', macdonalds: 'mcdonalds', mcdonald: 'mcdonalds', kaffe: 'kaffee', neorologe: 'neurologe', medikament: 'medikamente', zigarette: 'zigaretten' };
+const ANZEIGE = { hofer: 'Hofer', lidl: 'Lidl', mcdonalds: "McDonald's", kaffee: 'Kaffee', neurologe: 'Neurologe', medikamente: 'Medikamente', zigaretten: 'Zigaretten' };
+const titelSchluessel = t => { const k = String(t || '').toLowerCase().replace(/[’'´`.\s-]+/g, ''); return ALIAS[k] || k; };
+/* Was wurde bisher wofür eingetragen? Daraus kommen Schnellwahl, Vorschläge und der passende Bereich. */
+function titelInfo() {
+  const gueltig = new Set(bereiche().map(b => b.id));
+  const karte = new Map();
+  [...S.buchungen].filter(b => b.art === 'ausgabe' && (b.titel || '').trim() && !/^\d+([.,]\d+)?$/.test(b.titel.trim()))
+    .sort((a, b) => String(a.erstellt || a.datum).localeCompare(String(b.erstellt || b.datum)))
+    .forEach(b => {
+      const k = titelSchluessel(b.titel); if (!k) return;
+      const x = karte.get(k) || { key: k, n: 0, betraege: new Set(), name: '', bereich: 'lebensmittel', quelle: 'konto', zuletzt: '' };
+      x.n++; x.betraege.add(r2(b.betrag)); x.name = ANZEIGE[k] || b.titel.trim();
+      if (gueltig.has(b.bereich)) x.bereich = b.bereich;
+      x.quelle = b.quelle === 'bar' ? 'bar' : 'konto'; x.zuletzt = b.datum;
+      karte.set(k, x);
+    });
+  karte.forEach(x => { x.festBetrag = x.n >= 2 && x.betraege.size === 1 ? [...x.betraege][0] : null; });
+  return karte;
+}
+/* Eine Einnahme, die eigentlich Geld vom Konto abheben war */
+const istWieAbheben = b => b.art === 'einnahme' && b.quelle === 'bar' && !b.keinAbheben && /\b(konto|bankomat|abgehoben|abheben|geldautomat|atm)\b/i.test(b.titel || '');
 function fixStand(f, E) {
   const z = E.zyklus;
   const dats = f.aktiv === false ? [] : faelligkeiten(f, E);
@@ -538,24 +573,49 @@ function budgetListe(R, editierbar) {
   }).join('') + (R.ohneBereich ? `<p class="small muted">Dazu ${eur(R.ohneBereich)} in gelöschten Bereichen.</p>` : '');
 }
 const UHR = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none"/><path d="M12 7v5l3 2" fill="none"/></svg>';
-function faelligHinweis(R) {
-  const morgen = plusTage(heute(), 1);
-  const bald = R.zah.filter(b => !b.erledigt && b.datum <= morgen).sort((a, b) => a.datum.localeCompare(b.datum));
-  if (!bald.length) return '';
-  const spaet = bald.some(b => b.datum < heute());
-  return `<div class="banner ${spaet ? '' : 'info'}"><b>${spaet ? 'Überfällig oder bald fällig' : 'Bald fällig'}:</b> ${bald.map(b => `${esc(b.titel)} ${eur(b.betrag)} (${faellig(b.datum)})`).join(', ')}. Schon bezahlt? Dann unten das Häkchen setzen.</div>`;
+function pruefKarte(R) {
+  if (S.nurLesen) return '';
+  const t = heute(), morgen = plusTage(t, 1), E = R.E, punkte = [];
+  R.zah.filter(b => !b.erledigt && b.datum <= morgen).sort((a, b) => a.datum.localeCompare(b.datum)).forEach(b => punkte.push({
+    cls: b.datum < t ? 'danger' : '', text: `<b>${esc(b.titel)}</b> ${eur(b.betrag)} · ${faellig(b.datum)}. Schon bezahlt?`,
+    knoepfe: `<button class="btn" data-a="erledigt-ja" data-id="${esc(b.id)}">✓ Bezahlt</button>` }));
+  R.ein.filter(b => !b.erledigt && b.datum < t).sort((a, b) => a.datum.localeCompare(b.datum)).forEach(b => punkte.push({
+    text: `<b>${esc(b.titel)}</b> ${eur(b.betrag)} · erwartet seit ${tm(b.datum)} · schon auf dem Konto?`,
+    knoepfe: `<button class="btn" data-a="erledigt-ja" data-id="${esc(b.id)}">✓ Eingegangen</button><button class="btn" data-a="bearbeiten" data-id="${esc(b.id)}">Ändern oder löschen</button>` }));
+  S.buchungen.filter(istWieAbheben).forEach(b => punkte.push({
+    text: `<b>„${esc(b.titel)}“ ${eur(b.betrag)}</b> (${tm(b.datum)}) steht als Einnahme. War das <b>Geld vom Konto abgehoben</b>? Dann ist es keine Einnahme, und auf dem Konto ist ${eur(b.betrag)} weniger, als die App gerade zeigt.`,
+    knoepfe: `<button class="btn primary" data-a="zu-abheben" data-id="${esc(b.id)}">Ja, war Geld abheben</button><button class="btn" data-a="kein-abheben" data-id="${esc(b.id)}">Nein, echte Einnahme</button>` }));
+  const a = E.abgleich, abgTag = a && a.am ? isoTag(new Date(a.am)) : null, abgAlt = abgTag ? tageZwischen(abgTag, t) : null;
+  if (abgAlt != null && abgAlt >= 10) punkte.push({
+    text: `Kontostand zuletzt am ${tm(abgTag)} abgeglichen, vor ${abgAlt} Tagen. Kurz mit der Bank-App und der Geldbörse vergleichen, damit „jetzt vorhanden“ stimmt.`,
+    knoepfe: `<button class="btn" data-a="abgleichen">Jetzt abgleichen</button>` });
+  const sTag = E.letzteSicherung ? isoTag(new Date(E.letzteSicherung)) : null, sAlt = sTag ? tageZwischen(sTag, t) : null;
+  if (sAlt == null || sAlt >= 14) punkte.push({
+    text: sAlt == null ? 'Noch keine Sicherung gemacht. Die Daten liegen nur auf diesem Gerät.' : `Letzte Sicherung vor ${sAlt} Tagen. Die Daten liegen nur auf diesem Gerät.`,
+    knoepfe: `<button class="btn" data-a="sicherung">Sicherung herunterladen</button>` });
+  const rest = tageZwischen(t, E.zyklus.bis);
+  if (rest < 0) punkte.push({ cls: 'danger', text: `Der Gehaltszyklus ist am ${tm(E.zyklus.bis)} zu Ende. Jetzt abschließen, dann stehen Lohn und Fixkosten für den neuen Monat bereit.`, knoepfe: `<a class="btn" href="#einstellungen">Zum Abschluss</a>` });
+  else if (rest <= 2) punkte.push({ text: `Der Gehaltszyklus endet am ${tm(E.zyklus.bis)}. Danach unter Einstellungen „Zyklus abschließen“ tippen.`, knoepfe: '' });
+  if (!punkte.length) return '';
+  return `<div class="card pruef"><div class="card-h"><h2>Bitte kurz prüfen</h2><span class="muted small">${punkte.length} ${punkte.length === 1 ? 'Punkt' : 'Punkte'}</span></div>
+    <div>${punkte.map(p => `<div class="pp"><p class="small ${p.cls || ''}">${p.text}</p>${p.knoepfe ? `<div class="btn-row" style="justify-content:flex-start">${p.knoepfe}</div>` : ''}</div>`).join('')}</div></div>`;
 }
 const erwartetHinweis = R => R.einOffen > 0 ? `<div class="banner warn">${UHR}<span><b class="amt">${eur(R.einOffen)}</b> Einnahmen sind noch erwartet. Die Prognose gilt, wenn dieses Geld eingeht.</span></div>` : '';
 function schnellKarte(R) {
   if (S.nurLesen) return '';
-  const bs = bereiche(); const q = S.schnell; const w = R.dieseWoche;
-  const tag = w && R.E.wochenbudget > 0 && w.nochTage > 0 ? `<p class="small muted">Diese Woche noch <b class="amt">${eurS(w.rest)}</b> für Einkäufe${w.rest > 0 ? ` · etwa ${eur(w.rest / w.nochTage)} pro Tag` : ''}</p>` : '';
+  const bs = bereiche(); const q = S.schnell;
+  const tag = R.lmFrei != null && R.E.wochenbudget > 0 && R.tageRest > 0
+    ? (R.lmFrei > 0 ? `<p class="small muted">Bis ${tm(R.E.zyklus.bis)} noch <b class="amt">${eur(R.lmFrei)}</b> für Einkäufe · etwa <b class="amt">${eur(R.proTag)}</b> pro Tag</p>`
+                    : `<p class="small danger">Das Einkaufsbudget bis ${tm(R.E.zyklus.bis)} ist um <b class="amt">${eur(-R.lmFrei)}</b> überzogen.</p>`) : '';
+  const info = [...titelInfo().values()];
+  const chips = info.filter(x => x.n >= 2).sort((a, b) => b.n - a.n || b.zuletzt.localeCompare(a.zuletzt)).slice(0, 8);
   const datumHinweis = q.datum && q.datum !== heute() ? ` Datum vom Bon: ${tmj(q.datum)}.` : '';
   return `<form class="card" id="schnell" novalidate><div class="card-h"><h2>Heute schnell eintragen</h2><button type="button" class="link" data-a="neu" data-art="ausgabe" aria-label="Ausgabe mit allen Feldern eintragen" style="font-size:26px;line-height:1">+</button></div>
     ${tag}
+    ${chips.length ? `<div class="chips" aria-label="Häufige Einträge">${chips.map(c => `<button type="button" class="chip" data-a="schnellwahl" data-k="${esc(c.key)}">${esc(c.name)}${c.festBetrag != null ? ' · ' + eur(c.festBetrag) : ''}</button>`).join('')}</div>` : ''}
     ${S.bildOk ? `<div><label class="btn foto-btn" for="q-foto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v12H4z" fill="none"/><circle cx="12" cy="13" r="3.5" fill="none"/></svg>${q.laeuft ? 'Wird gelesen …' : 'Kassenbon fotografieren'}</label><input type="file" id="q-foto" class="vh" accept="${esc(S.bildTypen)}" ${q.laeuft ? 'disabled' : ''}></div>` : ''}
     <div class="grid2"><label class="f" for="q-betrag">Betrag in €<input id="q-betrag" class="amt-in" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${esc(q.betrag)}"></label>
-      <label class="f" for="q-titel">Wofür?<input id="q-titel" type="text" placeholder="Einkauf, Benzin …" autocomplete="off" value="${esc(q.titel)}"></label>
+      <label class="f" for="q-titel">Wofür?<input id="q-titel" type="text" list="q-vorschlaege" placeholder="Einkauf, Benzin …" autocomplete="off" value="${esc(q.titel)}"><datalist id="q-vorschlaege">${info.map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist></label>
       <label class="f" for="q-bereich">Bereich<select id="q-bereich">${bs.map(b => `<option value="${esc(b.id)}" ${b.id === q.bereich ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="__neu">+ Neuer Bereich …</option></select></label>
       <label class="f" for="q-quelle">Bezahlt mit<select id="q-quelle"><option value="konto" ${q.quelle !== 'bar' ? 'selected' : ''}>Karte / Konto</option><option value="bar" ${q.quelle === 'bar' ? 'selected' : ''}>Bar</option></select></label></div>
     ${q.status || datumHinweis ? `<p class="q-status ${q.laeuft ? 'laeuft' : ''}" id="q-status" role="status">${esc(q.status)}${esc(datumHinweis)}</p>` : ''}
@@ -597,13 +657,14 @@ function uebersicht(R, kopf) {
   return kopf('Dein Geld. Klar im Blick.', `${tm(E.zyklus.von)} – ${tmj(E.zyklus.bis)}`, knoepfe) + `
   <div class="card hl">
     <div><div class="eyebrow">Konto &amp; Bar · jetzt vorhanden</div><div class="hero-n amt">${eurOderStrich(R.jetzt)}</div>
-      ${R.jetzt == null ? `<p class="small">Noch kein Kontostand eingetragen. <a class="link" href="#einstellungen">Einstellungen → Abgleichen</a></p>` : `<p class="small muted amt">${eur(R.konto)} Konto · ${eur(R.bar)} bar</p>`}</div>
+      ${R.jetzt == null ? `<p class="small">Noch kein Kontostand eingetragen. <a class="link" href="#einstellungen">Einstellungen → Abgleichen</a></p>` : `<p class="small muted amt">${eurS(R.konto)} Konto · ${eurS(R.bar)} bar</p>`}
+      ${S.nurLesen ? '' : `<div class="btn-row" style="justify-content:flex-start;gap:18px;padding-top:6px"><button class="link small" data-a="umbuchung-neu">⇄ Geld abgehoben</button><button class="link small" data-a="abgleichen">Stimmt nicht? Abgleichen</button></div>`}</div>
     <div style="border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:6px"><div class="eyebrow">Nach offenen Zahlungen übrig</div>
       <div class="hero-n acc amt ${R.uebrig != null && R.uebrig < 0 ? 'danger' : ''}">${eurOderStrich(R.uebrig)}</div>
       ${R.uebrig == null ? '' : `<p class="small muted amt">${eur(R.jetzt)} + ${eur(R.einOffen)} erwartet − ${eur(R.zahOffen)} Zahlungen − ${eur(R.sparOffen)} Sparen</p>
       <p class="small muted">Im Plan übrig bis ${tm(E.zyklus.bis)}${R.einOffen > 0 ? ' Erwartete Einnahmen sind einbezogen.' : ''} Für Alltag &amp; Puffer sind davon ${eur(R.budgetRest)} eingeplant.</p>`}</div>
   </div>
-  ${faelligHinweis(R)}
+  ${pruefKarte(R)}
   ${erwartetHinweis(R)}
   ${schnellKarte(R)}
   <div class="card"><div class="card-h"><h2>Deine nächsten Zahlungen</h2><span class="muted small">${offen.length} offen</span></div>
@@ -648,8 +709,8 @@ function monate(R, kopf) {
       ${ym === S.monat ? '<p class="small muted">Die Einträge stehen unten.</p>' : `<div><button class="btn" data-a="monat" data-m="${ym}">Einträge ansehen</button></div>`}</div>`;
   };
   const eintr = S.buchungen.filter(b => b.datum && b.datum.slice(0, 7) === S.monat).sort((a, b) => a.datum.localeCompare(b.datum));
-  const artText = { einnahme: 'Einnahme', zahlung: 'Zahlung', ausgabe: 'Alltag' };
-  const statusText = b => b.art === 'einnahme' ? (b.erledigt ? 'Erhalten' : 'Erwartet') : b.art === 'zahlung' ? (b.erledigt ? 'Bezahlt' : 'Offen') : (bereiche().find(x => x.id === b.bereich)?.name || 'Alltag');
+  const artText = { einnahme: 'Einnahme', zahlung: 'Zahlung', ausgabe: 'Alltag', umbuchung: 'Konto ↔ Bar' };
+  const statusText = b => b.art === 'umbuchung' ? (b.richtung === 'bar-konto' ? 'Bar → Konto' : 'Konto → Bar') : b.art === 'einnahme' ? (b.erledigt ? 'Erhalten' : 'Erwartet') : b.art === 'zahlung' ? (b.erledigt ? 'Bezahlt' : 'Offen') : (bereiche().find(x => x.id === b.bereich)?.name || 'Alltag');
   return kopf('Eure Monate im Überblick.', `Abgeschlossene Monate und aktuelle Buchungen · Gehaltszeitraum ${tmj(E.zyklus.von)} – ${tmj(E.zyklus.bis)}`) + `
   <div class="card"><div class="card-h"><h3>Aktueller Stand · ${tm(t)}</h3><span class="muted small">${esc(E.namen.p1)} &amp; ${esc(E.namen.p2)}</span></div>
     <div class="stats3"><div><div class="muted small">Konto jetzt</div><div class="n amt">${eurOderStrich(R.konto)}</div></div>
@@ -662,7 +723,7 @@ function monate(R, kopf) {
   <p class="small muted">Die laufenden Buchungen sind nach Datum zusammengefasst. Kontostand-Abgleiche sind in der Differenz nicht enthalten.</p>
   <div class="card"><div class="card-h"><h2>Einträge · ${monatName(S.monat)}</h2></div>
     <div class="rows">${eintr.length ? eintr.map(b => `<div class="row tap" data-a="bearbeiten" data-id="${esc(b.id)}" role="button" tabindex="0"><div class="l"><div class="tx"><div class="tt">${esc(b.titel)}</div><div class="sub">${tm(b.datum)} · ${artText[b.art]}${b.von ? ' · ' + esc(name(b.von)) : ''}</div></div></div>
-      <div class="r"><div class="amt"><b>${b.art === 'einnahme' ? '+ ' : '− '}${eur(b.betrag)}</b></div><div class="sub">${esc(statusText(b))}</div></div></div>`).join('') : '<p class="muted">Keine Einträge in diesem Monat.</p>'}</div></div>`;
+      <div class="r"><div class="amt"><b>${b.art === 'umbuchung' ? '⇄ ' : b.art === 'einnahme' ? '+ ' : '− '}${eur(b.betrag)}</b></div><div class="sub">${esc(statusText(b))}</div></div></div>`).join('') : '<p class="muted">Keine Einträge in diesem Monat.</p>'}</div></div>`;
 }
 
 function zahlungen(R, kopf) {
@@ -727,7 +788,7 @@ function fixkosten(R, kopf) {
 }
 
 function budgets(R, kopf) {
-  const E = R.E; const w = R.dieseWoche;
+  const E = R.E;
   const lm = R.bereiche.find(b => b.ausWoche);
   const basis = S.mitErwartet ? R.uebrig : R.uebrigOhne;
   let deckung = '';
@@ -740,7 +801,8 @@ function budgets(R, kopf) {
     <div><button class="chip ${S.mitErwartet ? 'on' : ''}" data-a="erwartet">${S.mitErwartet ? 'Mit erwarteten Einnahmen' : 'Nur Geld, das schon da ist'}</button></div>
     <div class="big amt">${eur(E.wochenbudget)}<small> / Woche</small></div>
     <div class="small" style="display:flex;flex-direction:column;gap:6px">
-      ${w ? `<p><b>Diese Woche geplant: ${eur(w.betrag)} für Einkäufe</b>${w.ausgegeben ? `, davon ${eur(w.ausgegeben)} ausgegeben` : ''}.</p>` : ''}
+      ${lm && R.tageRest > 0 ? (R.lmFrei > 0 ? `<p><b>Bis ${tm(E.zyklus.bis)} noch ${eur(R.lmFrei)} für Einkäufe, etwa ${eur(R.proTag)} pro Tag.</b></p>` : `<p class="danger"><b>Das Einkaufsbudget ist um ${eur(-R.lmFrei)} überzogen.</b></p>`) : ''}
+      ${lm && R.lmFrei > 0 && R.proTag < R.normalProTag - 0.5 ? `<p class="muted">Normal wären ${eur(R.normalProTag)} pro Tag. Weil in den Wochen davor mehr ausgegeben wurde, bleibt jetzt weniger.</p>` : ''}
       ${lm ? `<p class="muted">${eur(lm.budget)} eingeplant bis ${tm(E.zyklus.bis)} für ${esc(lm.name)}. Offene Zahlungen und der Sparbetrag sind berücksichtigt.</p>` : ''}
       ${deckung}
       ${S.mitErwartet && R.einOffen > 0 ? `<p class="muted">${eur(R.einOffen)} sind noch erwartet. Dieses Geld ist erst nach dem Eingang verfügbar.</p>` : ''}
@@ -749,13 +811,13 @@ function budgets(R, kopf) {
       <div class="kv"><span class="k">${S.mitErwartet ? 'Voraussichtlich übrig' : 'Jetzt da − offene Zahlungen − Sparen'}</span><span class="amt">${eurOderStrich(basis)}</span></div>
       ${R.bereiche.map(b => `<div class="kv"><span class="k">− ${esc(b.name)}, noch frei</span><span class="amt">${eur(Math.max(0, b.frei))}</span></div>`).join('')}
       <div class="kv total"><span class="k">= Puffer</span><span class="amt">${eurOderStrich(R.puffer)}</span></div>
-      <p class="small muted">Das Wochenbudget gilt für 7 Tage. Kürzere Wochen am Anfang und Ende des Zyklus bekommen ihren Anteil: Tage ÷ 7 × Wochenbudget.</p></div></details>
+      <p class="small muted">Das Wochenbudget gilt für 7 Tage. Kürzere Wochen am Anfang und Ende des Zyklus bekommen ihren Anteil: Tage ÷ 7 × Wochenbudget. Für die restlichen Tage wird geteilt, was im Zyklus noch frei ist: ${lm ? `${eur(Math.max(0, R.lmFrei))} ÷ ${R.tageRest} Tage = ${eur(R.proTag)} pro Tag` : ''}.</p></div></details>
     <label class="f" for="wochenbudget">Einkaufsbudget pro Woche (€)<input id="wochenbudget" class="amt-in" inputmode="decimal" value="${amtIn(E.wochenbudget)}" ${S.nurLesen ? 'disabled' : ''}></label>
     ${S.nurLesen ? '' : `<div class="btn-row"><button class="btn primary" data-a="wochenbudget">Wochenbudget speichern</button></div>`}
     <div class="weeks">${R.wochen.filter(x => !x.vorbei || x.ausgegeben).map(x => `<div class="week ${x.jetzt ? 'now' : ''}"><div style="min-width:0"><div class="wn">${x.jetzt ? 'Diese Woche' : 'Woche ' + x.nr}</div>
       <div class="small muted">${tm(x.von)} – ${tm(x.bis)} · ${x.vorbei ? 'vorbei' : `noch ${x.nochTage} Tag${x.nochTage === 1 ? '' : 'e'}`}</div>
-      <div class="small muted amt">${eur(x.ausgegeben)} von ${eur(x.betrag)} ausgegeben</div>${x.jetzt && x.rest > 0 && x.nochTage > 0 ? `<div class="small amt">etwa ${eur(x.rest / x.nochTage)} pro Tag</div>` : ''}</div>
-      <div class="wa amt ${x.rest < 0 ? 'danger' : ''}">${eurS(x.rest)}</div></div>`).join('')}</div>
+      <div class="small muted amt">${x.vorbei ? `${eur(x.ausgegeben)} von ${eur(x.betrag)} ausgegeben` : x.jetzt ? `${eur(x.ausgegeben)} ausgegeben · noch frei:` : 'noch frei:'}</div>${x.jetzt && R.proTag > 0 ? `<div class="small amt">etwa ${eur(R.proTag)} pro Tag</div>` : ''}</div>
+      <div class="wa amt ${(x.vorbei ? x.rest : 0) < 0 ? 'danger' : ''}">${x.vorbei ? eurS(x.rest) : eur(x.nochFrei)}</div></div>`).join('')}</div>
     <p class="small muted">Neue Einkäufe, Einnahmen und Zahlungen ändern euren Wochenplan sofort.</p></div>
   ${schnellKarte(R)}
   <div class="card"><div class="card-h"><h2>Deine Alltagsbudgets</h2><span class="muted small amt">${eur(R.alltag)} genutzt</span></div>
@@ -779,7 +841,7 @@ function verlauf(R, kopf) {
   const balken = (liste) => { const max = Math.max(...liste.map(x => x.s), 0.01); return `<div class="hbars">${liste.map(x => `<div class="hbar"><span class="nm" title="${esc(x.name)}">${esc(x.name)}</span><div class="prog"><i style="width:${(x.s / max * 100).toFixed(1)}%"></i></div><b class="amt">${eur(x.s)}</b></div>`).join('')}</div>`; };
   const personen = ['p1', 'p2'].map(p => { const a = R.aus.filter(b => (b.von || 'p1') === p); return { name: `${name(p)} · ${a.length}×`, s: summe(a) }; });
   const proBereich = R.bereiche.filter(b => b.ausgegeben > 0).map(b => ({ name: b.name, s: b.ausgegeben })).sort((a, b) => b.s - a.s);
-  const orte = {}; R.aus.filter(b => (b.titel || '').trim()).forEach(b => { const k = b.titel.trim().toLowerCase(); (orte[k] = orte[k] || { name: b.titel.trim(), s: 0, n: 0 }); orte[k].s += Number(b.betrag) || 0; orte[k].n++; });
+  const orte = {}; R.aus.filter(b => (b.titel || '').trim()).forEach(b => { const k = titelSchluessel(b.titel); (orte[k] = orte[k] || { name: ANZEIGE[k] || b.titel.trim(), s: 0, n: 0 }); orte[k].s += Number(b.betrag) || 0; orte[k].n++; });
   const topOrte = Object.values(orte).sort((a, b) => b.s - a.s).slice(0, 5).map(o => ({ name: `${o.name} · ${o.n}×`, s: r2(o.s) }));
   return kopf('Euer Ausgabenverlauf.', 'Alle Alltagsausgaben in diesem Gehaltszyklus.') + `
   ${R.aus.length ? `<div class="card"><h2>Wer gibt wofür aus?</h2>
@@ -882,7 +944,7 @@ function buchungFenster(art, b) {
       const datum = $('#f-datum').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) return 'Bitte ein Datum wählen.';
       const erledigt = art === 'ausgabe' ? true : $('#f-erledigt').checked;
       const daten = { ...stripMeta(b), art, betrag, titel: t, datum, quelle: segWert('f-quelle') || 'konto', von: segWert('f-von') || vonWahl(), erledigt, geaendert: jetztIso() };
-      if (art === 'ausgabe') daten.bereich = segWert('f-bereich') || 'sonstiges';
+      if (art === 'ausgabe') daten.bereich = segWert('f-bereich') || 'sonstiges'; else delete daten.bereich;
       if (art === 'einnahme') { daten.monatlich = $('#f-monatlich').checked; daten.vomVormonat = false; }
       if (erledigt && (neu || !b.erledigt)) daten.erledigtAm = jetztIso();
       if (!erledigt) daten.erledigtAm = null;
@@ -893,6 +955,26 @@ function buchungFenster(art, b) {
   $('#sheet').dataset.loeschen = neu ? '' : 'buchungen/' + b.id;
 }
 function stripMeta(o) { const { id, ...rest } = o || {}; return rest; }
+function umbuchungFenster(b) {
+  const neu = !b; b = b || { richtung: 'konto-bar', datum: heute() };
+  oeffne(`<h2>${neu ? 'Geld abheben oder einzahlen' : (b.richtung === 'bar-konto' ? 'Bargeld eingezahlt' : 'Geld abgehoben')}</h2>
+    <p class="small muted">Das Geld wechselt nur vom Konto in die Geldbörse oder zurück. Es ist weder Einnahme noch Ausgabe.</p>
+    <div class="f">Was ist passiert?${seg('f-richtung', [['konto-bar', 'Vom Konto abgehoben'], ['bar-konto', 'Bar aufs Konto eingezahlt']], b.richtung || 'konto-bar')}</div>
+    <div class="grid2"><label class="f" for="f-betrag">Betrag (€)<input id="f-betrag" class="amt-in" inputmode="decimal" placeholder="0,00" value="${amtIn(b.betrag)}"></label>
+      <label class="f" for="f-datum">Datum<input id="f-datum" type="date" value="${b.datum}"></label></div>
+    ${fuss(!neu)}`, async () => {
+      const betrag = parseEuro($('#f-betrag').value);
+      if (!(betrag > 0)) return 'Bitte einen Betrag über 0 eintragen, z. B. 200.';
+      const datum = $('#f-datum').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) return 'Bitte ein Datum wählen.';
+      const richtung = segWert('f-richtung') === 'bar-konto' ? 'bar-konto' : 'konto-bar';
+      const { bereich, quelle, monatlich, vomVormonat, keinAbheben, ...rest } = stripMeta(b);
+      const daten = { ...rest, art: 'umbuchung', richtung, betrag, datum, titel: richtung === 'bar-konto' ? 'Bargeld eingezahlt' : 'Geld abgehoben', von: b.von || vonWahl(), erledigt: true, erledigtAm: b.erledigtAm || jetztIso(), geaendert: jetztIso() };
+      if (neu) daten.erstellt = jetztIso();
+      const ok = await schreiben(() => (neu ? S.db.collection('buchungen').doc() : S.db.doc('buchungen/' + b.id)).set(daten), richtung === 'bar-konto' ? 'Einzahlung gespeichert' : 'Abhebung gespeichert');
+      if (ok) schliesse(); return ok ? '' : 'Nicht gespeichert.';
+    });
+  $('#sheet').dataset.loeschen = neu ? '' : 'buchungen/' + b.id;
+}
 
 function fixFenster(f) {
   const neu = !f; const E = einst();
@@ -1046,10 +1128,10 @@ async function tabelle() {
   if (!S.downloads) return;
   const bnamen = Object.fromEntries(bereiche().map(b => [b.id, b.name]));
   const zelle = v => { const t = String(v ?? ''); return /[";\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-  const art = { einnahme: 'Einnahme', zahlung: 'Zahlung', ausgabe: 'Alltag' };
-  const status = b => b.art === 'einnahme' ? (b.erledigt ? 'eingegangen' : 'erwartet') : b.art === 'zahlung' ? (b.erledigt ? 'bezahlt' : 'offen') : 'ausgegeben';
+  const art = { einnahme: 'Einnahme', zahlung: 'Zahlung', ausgabe: 'Alltag', umbuchung: 'Konto ↔ Bar' };
+  const status = b => b.art === 'umbuchung' ? (b.richtung === 'bar-konto' ? 'Bar → Konto' : 'Konto → Bar') : b.art === 'einnahme' ? (b.erledigt ? 'eingegangen' : 'erwartet') : b.art === 'zahlung' ? (b.erledigt ? 'bezahlt' : 'offen') : 'ausgegeben';
   const zeilen = [['Datum', 'Art', 'Bezeichnung', 'Bereich', 'Betrag (EUR)', 'Status', 'Bezahlt mit', 'Erfasst von']];
-  [...S.buchungen].sort((a, b) => a.datum.localeCompare(b.datum)).forEach(b => zeilen.push([tmj(b.datum), art[b.art] || b.art, b.titel || '', b.art === 'ausgabe' ? (bnamen[b.bereich] || '') : '', (b.art === 'einnahme' ? 1 : -1) * r2(b.betrag), status(b), b.quelle === 'bar' ? 'Bar' : 'Konto/Karte', b.von ? name(b.von) : '']));
+  [...S.buchungen].sort((a, b) => a.datum.localeCompare(b.datum)).forEach(b => zeilen.push([tmj(b.datum), art[b.art] || b.art, b.titel || '', b.art === 'ausgabe' ? (bnamen[b.bereich] || '') : '', (b.art === 'einnahme' || b.art === 'umbuchung' ? 1 : -1) * r2(b.betrag), status(b), b.art === 'umbuchung' ? '' : b.quelle === 'bar' ? 'Bar' : 'Konto/Karte', b.von ? name(b.von) : '']));
   const csv = '\ufeff' + zeilen.map(z => z.map((v, i) => i === 4 && typeof v === 'number' ? v.toFixed(2).replace('.', ',') : zelle(v)).join(';')).join('\r\n');
   try { await S.downloads.save({ filename: `haushaltsbuch-${heute()}.csv`, data: csv }); toast('Tabelle gespeichert'); }
   catch (e) { if (e?.code !== 'declined') toast('Herunterladen hat nicht geklappt.'); }
@@ -1068,7 +1150,7 @@ function importPruefen(inhalt) {
     if (!x || typeof x !== 'object' || !idOk(x.id) || !gueltig(x)) { uebersprungen++; return; }
     const { id, ...rest } = x; karte[`${sammlung}/${id}`] = rest;
   });
-  nimm('buchungen', d.buchungen, b => ['einnahme', 'zahlung', 'ausgabe'].includes(b.art) && typeof b.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.datum) && isFinite(Number(b.betrag)));
+  nimm('buchungen', d.buchungen, b => ['einnahme', 'zahlung', 'ausgabe', 'umbuchung'].includes(b.art) && typeof b.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.datum) && isFinite(Number(b.betrag)));
   nimm('fixkosten', d.fixkosten, f => typeof f.titel === 'string' && isFinite(Number(f.betrag)));
   nimm('bereiche', d.bereiche, b => typeof b.name === 'string');
   nimm('zyklen', d.zyklen, z => typeof z.von === 'string' && typeof z.bis === 'string');
@@ -1106,7 +1188,25 @@ document.addEventListener('click', async ev => {
   const a = el.dataset.a; const id = el.dataset.id;
   if (el.matches('input[type="checkbox"]')) return;   // Häkchen laufen über "change"
   if (a === 'neu') return buchungFenster(el.dataset.art);
-  if (a === 'bearbeiten') { const b = S.buchungen.find(x => x.id === id); if (b) buchungFenster(b.art, b); return; }
+  if (a === 'bearbeiten') { const b = S.buchungen.find(x => x.id === id); if (b) (b.art === 'umbuchung' ? umbuchungFenster(b) : buchungFenster(b.art, b)); return; }
+  if (a === 'umbuchung-neu') return umbuchungFenster();
+  if (a === 'erledigt-ja') { el.disabled = true; await erledigtUmschalten(id, true); return; }
+  if (a === 'zu-abheben') {
+    const b = S.buchungen.find(x => x.id === id); if (!b) return; el.disabled = true;
+    const { bereich, quelle, monatlich, vomVormonat, ...rest } = stripMeta(b);
+    await schreiben(() => S.db.doc('buchungen/' + id).set({ ...rest, art: 'umbuchung', richtung: 'konto-bar', titel: 'Geld abgehoben', erledigt: true, erledigtAm: b.erledigtAm || jetztIso(), geaendert: jetztIso() }), 'Umgebucht: Konto → Bar, keine Einnahme mehr');
+    return;
+  }
+  if (a === 'kein-abheben') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).update({ keinAbheben: true, geaendert: jetztIso() }), 'Gemerkt'); return; }
+  if (a === 'schnellwahl') {
+    const x = titelInfo().get(el.dataset.k); if (!x) return;
+    document.activeElement && document.activeElement.blur && document.activeElement.blur();
+    Object.assign(S.schnell, { titel: x.name, bereich: x.bereich, bereichManuell: false, quelle: x.quelle });
+    if (x.festBetrag != null) S.schnell.betrag = amtIn(x.festBetrag);
+    render();
+    if (!S.schnell.betrag) setTimeout(() => { const f = $('#q-betrag'); if (f) f.focus(); }, 30);
+    return;
+  }
   if (a === 'fix-neu') return fixFenster();
   if (a === 'fix-bearbeiten') { const f = S.fix.find(x => x.id === id); if (f) fixFenster(f); return; }
   if (a === 'fix-uebernehmen') { el.disabled = true; await fixUebernehmen(); return; }
@@ -1154,11 +1254,20 @@ document.addEventListener('keydown', ev => {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[role="button"][data-a]')) { ev.preventDefault(); ev.target.click(); }
 });
 const Q_FELD = { 'q-betrag': 'betrag', 'q-titel': 'titel', 'q-bereich': 'bereich', 'q-quelle': 'quelle' };
-document.addEventListener('input', ev => { const f = Q_FELD[ev.target.id]; if (f && ev.target.value !== '__neu') S.schnell[f] = ev.target.value; });
+document.addEventListener('input', ev => {
+  const f = Q_FELD[ev.target.id]; if (!f || ev.target.value === '__neu') return;
+  S.schnell[f] = ev.target.value;
+  if (ev.target.id === 'q-bereich') S.schnell.bereichManuell = true;
+  if (ev.target.id === 'q-titel' && !S.schnell.bereichManuell) {
+    const x = titelInfo().get(titelSchluessel(ev.target.value));
+    const sel = $('#q-bereich');
+    if (x && sel) { S.schnell.bereich = x.bereich; sel.value = x.bereich; S.schnell.quelle = x.quelle; const qq = $('#q-quelle'); if (qq) qq.value = x.quelle; }
+  }
+});
 document.addEventListener('change', async ev => {
   const el = ev.target;
   if (el.id === 'q-bereich' && el.value === '__neu') { el.value = S.schnell.bereich; return bereichFenster(null, id => { S.schnell.bereich = id; render(); }); }
-  if (Q_FELD[el.id]) { S.schnell[Q_FELD[el.id]] = el.value; return; }
+  if (Q_FELD[el.id]) { S.schnell[Q_FELD[el.id]] = el.value; if (el.id === 'q-bereich') S.schnell.bereichManuell = true; return; }
   if (el.id === 'q-foto') { const f = el.files && el.files[0]; if (f) bonLesen(f); return; }
   if (el.id === 'import-datei') {
     const f = el.files && el.files[0]; if (!f) return;
