@@ -227,7 +227,7 @@ details.how .kv { font-size: 15px; }
     <div class="card"><h3>Haushaltsbuch wird geladen …</h3><p class="muted">Hier erscheinen gleich eure Zahlungen, Einnahmen, Budgets und der Monatsplan.</p>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot"><span>Gespeichert nur auf diesem Gerät · Version 5</span><span id="gespeichert">—</span></footer>
+  <footer class="foot"><span>Gespeichert nur auf diesem Gerät · Version 6</span><span id="gespeichert">—</span></footer>
 </div>
 <div id="veil" class="veil" hidden></div>
 <div id="toast" class="toast" hidden></div>
@@ -388,8 +388,9 @@ function rechnen() {
   R.uebrigOhne = R.jetzt == null ? null : r2(R.jetzt - R.zahOffen - R.sparOffen);
   // Übertrag: der Rest, mit dem der letzte Zyklus abgeschlossen wurde. Korrektur = was ein Abgleich danach geändert hat.
   const vorher = S.zyklen.find(x => x.bis === plusTage(z.von, -1) && typeof x.endstand === 'number');
-  R.uebertrag = vorher ? r2(vorher.endstand) : null; R.uebertragBis = vorher ? vorher.bis : null;
+  R.uebertrag = vorher ? uebertragAus(vorher) : null; R.uebertragBis = vorher ? vorher.bis : null;
   R.korrektur = R.uebertrag != null && R.start != null ? r2(R.start - R.uebertrag) : null;
+  R.abgleichTag = a && a.am ? isoTag(new Date(a.am)) : null;
   // Was aus früheren Zyklen noch offen ist und nicht mitgenommen wurde
   R.altOffen = S.buchungen.filter(b => (b.art === 'zahlung' || b.art === 'einnahme') && !b.erledigt && b.datum < z.von && b.zyklusVon !== z.von).sort((a, b) => a.datum.localeCompare(b.datum));
 
@@ -423,6 +424,19 @@ function rechnen() {
   R.normalProTag = r2(E.wochenbudget / 7);
   R.wochen.forEach(w => { if (!w.vorbei) w.nochFrei = r2(R.proTag * w.nochTage); });
   return R;
+}
+
+/* Was eine erledigte Buchung mit dem Geld macht: Einnahme +, Zahlung/Ausgabe −, Umbuchung 0 */
+const wirkung = b => b.art === 'einnahme' ? (Number(b.betrag) || 0) : b.art === 'umbuchung' ? 0 : -(Number(b.betrag) || 0);
+/* Rest aus einem abgeschlossenen Zyklus, so wie er am letzten Tag wirklich war */
+function uebertragAus(rec) {
+  const zu = rec.geaendert || '';
+  let e = Number(rec.endstand) || 0;
+  // Ältere Abschlüsse haben den Stand vom Tag des Abschlusses gespeichert. Was da schon aus dem neuen Zyklus drin war, herausrechnen.
+  if (!rec.endstandZyklusende) S.buchungen.forEach(b => { if (b.erledigt && b.datum > rec.bis && (b.erledigtAm ? b.erledigtAm <= zu : String(b.erstellt || '') <= zu)) e -= wirkung(b); });
+  // Nachträge: Punkte aus dem alten Zyklus, die erst nach dem Abschluss als erledigt eingetragen wurden
+  S.buchungen.forEach(b => { if (b.erledigt && !b.zyklusVon && b.datum >= rec.von && b.datum <= rec.bis && (b.erledigtAm ? b.erledigtAm > zu : String(b.geaendert || '') > zu)) e += wirkung(b); });
+  return r2(e);
 }
 
 /* Fixkosten: wann ist eine Fixkosten-Zeile im Zyklus fällig? */
@@ -594,6 +608,9 @@ function pruefKarte(R) {
   S.buchungen.filter(istWieAbheben).forEach(b => punkte.push({
     text: `<b>„${esc(b.titel)}“ ${eur(b.betrag)}</b> (${tm(b.datum)}) steht als Einnahme. War das <b>Geld vom Konto abgehoben</b>? Dann ist es keine Einnahme, und auf dem Konto ist ${eur(b.betrag)} weniger, als die App gerade zeigt.`,
     knoepfe: `<button class="btn primary" data-a="zu-abheben" data-id="${esc(b.id)}">Ja, war Geld abheben</button><button class="btn" data-a="kein-abheben" data-id="${esc(b.id)}">Nein, echte Einnahme</button>` }));
+  if (R.korrektur != null && Math.abs(R.korrektur) >= 0.01) punkte.push({
+    text: `Beim Kontostand-Abgleich am ${tm(R.abgleichTag)} war <b>${eur(R.korrektur)} ${R.korrektur < 0 ? 'weniger' : 'mehr'}</b> da, als die App gerechnet hat (Rest aus dem letzten Zyklus ${eurS(R.uebertrag)}, echter Start ${eurS(R.start)}). Meist sind das ${R.korrektur < 0 ? 'Ausgaben' : 'Einnahmen'}, die nicht eingetragen wurden. Die Zahlen oben stimmen trotzdem, sie gehen vom echten Kontostand aus.`,
+    knoepfe: `<button class="btn" data-a="nachtragen">Fehlendes nachtragen</button><button class="btn" data-a="ausbuchen">Passt so – ausbuchen</button>` });
   R.altOffen.forEach(b => punkte.push({
     text: `<b>${esc(b.titel)}</b> ${eur(b.betrag)} · ${tm(b.datum)} · aus dem letzten Zyklus noch ${b.art === 'zahlung' ? 'offen' : 'erwartet'}. Zählt gerade nirgends mit. Was ist damit?`,
     knoepfe: `<button class="btn" data-a="alt-erledigt" data-id="${esc(b.id)}">✓ ${b.art === 'zahlung' ? 'Ist bezahlt' : 'Ist eingegangen'}</button><button class="btn" data-a="alt-mitnehmen" data-id="${esc(b.id)}">In diesen Zyklus mitnehmen</button><button class="btn danger-btn" data-a="alt-loeschen-frage" data-id="${esc(b.id)}">Löschen</button>` }));
@@ -693,7 +710,7 @@ function uebersicht(R, kopf) {
   <div class="card hl">
     <div><div class="eyebrow">Konto &amp; Bar · jetzt vorhanden</div><div class="hero-n amt">${eurOderStrich(R.jetzt)}</div>
       ${R.jetzt == null ? `<p class="small">Noch kein Kontostand eingetragen. <a class="link" href="#einstellungen">Einstellungen → Abgleichen</a></p>` : `<p class="small muted amt">${eurS(R.konto)} Konto · ${eurS(R.bar)} bar</p>`}
-      ${R.uebertrag != null ? `<p class="small muted amt">Gestartet mit ${eurS(R.uebertrag)} Rest aus dem letzten Zyklus${R.korrektur != null && Math.abs(R.korrektur) >= 0.01 ? `, beim Abgleich um ${eurS(R.korrektur)} korrigiert` : ''}.</p>` : ''}
+      ${R.uebertrag != null ? `<p class="small muted amt">Gestartet mit ${eurS(R.uebertrag)} Rest aus dem letzten Zyklus.${R.korrektur != null && Math.abs(R.korrektur) >= 0.01 ? ` Beim Abgleich ${R.korrektur < 0 ? 'fehlten' : 'waren mehr da:'} ${eur(R.korrektur)}, siehe „Bitte kurz prüfen“.` : ''}</p>` : ''}
       ${S.nurLesen ? '' : `<div class="btn-row" style="justify-content:flex-start;gap:18px;padding-top:6px"><button class="link small" data-a="umbuchung-neu">⇄ Geld abgehoben</button><button class="link small" data-a="abgleichen">Stimmt nicht? Abgleichen</button></div>`}</div>
     <div style="border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:6px"><div class="eyebrow">Nach offenen Zahlungen übrig</div>
       <div class="hero-n acc amt ${R.uebrig != null && R.uebrig < 0 ? 'danger' : ''}">${eurOderStrich(R.uebrig)}</div>
@@ -955,9 +972,10 @@ const seg = (id, werte, aktiv) => `<div class="seg" role="group" id="${id}">${we
 const segWert = id => $(`#${id} [aria-pressed="true"]`)?.dataset.v;
 const fuss = (loeschen) => `<div class="btn-row" style="justify-content:space-between">${loeschen ? `<button type="button" class="btn danger-btn" data-a="loeschen-frage">Löschen</button>` : '<span></span>'}<span class="btn-row"><button type="button" class="btn" data-a="schliessen">Abbrechen</button><button type="submit" class="btn primary">Speichern</button></span></div>`;
 
-function buchungFenster(art, b) {
+function buchungFenster(art, b, vorgabe) {
   const E = einst(); const neu = !b;
-  b = b || { art, datum: heute(), quelle: 'konto', von: vonWahl(), erledigt: art === 'ausgabe', bereich: 'lebensmittel' };
+  b = b || { art, datum: heute(), quelle: 'konto', von: vonWahl(), erledigt: art === 'ausgabe', bereich: 'lebensmittel', ...(vorgabe || {}) };
+  const abgTag = E.abgleich && E.abgleich.am ? isoTag(new Date(E.abgleich.am)) : null;
   art = b.art;
   const titel = { ausgabe: neu ? 'Neue Ausgabe' : 'Ausgabe', zahlung: neu ? 'Neue Zahlung' : 'Zahlung', einnahme: neu ? 'Neue Einnahme' : 'Einnahme' }[art];
   const bs = bereiche();
@@ -972,6 +990,7 @@ function buchungFenster(art, b) {
     ${art === 'einnahme' ? `<label class="check"><input type="checkbox" id="f-monatlich" ${b.monatlich ? 'checked' : ''}><span>Kommt jeden Monat (beim neuen Zyklus wieder als erwartet anlegen)</span></label>` : ''}
     ${b.vomVormonat ? '<p class="small warn-text">Der Betrag ist vom Vormonat übernommen. Bitte mit dem Lohnzettel vergleichen und speichern.</p>' : ''}
     ${b.fixId ? '<p class="small muted">Aus den Fixkosten übernommen.</p>' : ''}
+    ${neu && abgTag ? `<p class="small muted">Liegt das Datum <b>vor dem ${tm(abgTag)}</b> (letzter Abgleich), ist das Geld im Kontostand schon drin. Dann ändert sich „jetzt vorhanden“ nicht, nur die Auswertung.</p>` : ''}
     ${fuss(!neu)}`, async form => {
       const betrag = parseEuro($('#f-betrag').value);
       if (!(betrag > 0)) return 'Bitte einen Betrag über 0 eintragen, z. B. 12,50.';
@@ -983,6 +1002,7 @@ function buchungFenster(art, b) {
       if (art === 'ausgabe') daten.bereich = segWert('f-bereich') || 'sonstiges'; else delete daten.bereich;
       if (art === 'einnahme') { daten.monatlich = $('#f-monatlich').checked; daten.vomVormonat = false; }
       if (erledigt && (neu || !b.erledigt)) daten.erledigtAm = jetztIso();
+      if (erledigt && neu && abgTag && datum < abgTag) { daten.erledigtAm = null; daten.nachgetragen = true; }
       if (!erledigt) daten.erledigtAm = null;
       if (neu) daten.erstellt = jetztIso();
       const ok = await schreiben(() => (neu ? S.db.collection('buchungen').doc() : S.db.doc('buchungen/' + b.id)).set(daten), neu ? `${titel.replace('Neue ', '')} gespeichert` : 'Gespeichert');
@@ -1159,6 +1179,7 @@ async function zyklusAbschliessen({ ent = [], monatlich = null } = {}) {
   const neuVon = plusTage(E.zyklus.bis, 1), neuBis = naechstesEnde(E);
   // Zahlen für den Verlauf: so, wie es nach den Entscheidungen oben aussieht
   let einErh = R.einErhalten, zahBez = R.zahBezahlt, endstand = R.jetzt, mitZah = 0;
+  if (endstand != null) S.buchungen.forEach(b => { if (b.erledigt && b.datum > E.zyklus.bis) endstand -= wirkung(b); });
   for (const { b, w } of ent) {
     if (w === 'ok') { if (b.art === 'zahlung') { zahBez += b.betrag; if (endstand != null) endstand -= b.betrag; } else { einErh += b.betrag; if (endstand != null) endstand += b.betrag; } }
     if (w === 'mit' && b.art === 'zahlung') mitZah += b.betrag;
@@ -1170,7 +1191,7 @@ async function zyklusAbschliessen({ ent = [], monatlich = null } = {}) {
       else if (w === 'weg') await S.db.doc('buchungen/' + b.id).delete();
       else { await S.db.doc('buchungen/' + b.id).update({ zyklusVon: neuVon, geaendert: jetztIso() }); nMit++; }
     }
-    await S.db.collection('zyklen').doc().set({ von: E.zyklus.von, bis: E.zyklus.bis, einnahmen: r2(einErh), rechnungen: r2(zahBez), alltag: R.alltag, gespart: R.sparErledigt, endstand: endstand == null ? null : r2(endstand), offenUebernommen: r2(mitZah), notiz: nMit ? `${nMit} offene Punkte in den neuen Zyklus mitgenommen` : '', geaendert: jetztIso() });
+    await S.db.collection('zyklen').doc().set({ von: E.zyklus.von, bis: E.zyklus.bis, einnahmen: r2(einErh), rechnungen: r2(zahBez), alltag: R.alltag, gespart: R.sparErledigt, endstand: endstand == null ? null : r2(endstand), endstandZyklusende: true, offenUebernommen: r2(mitZah), notiz: nMit ? `${nMit} offene Punkte in den neuen Zyklus mitgenommen` : '', geaendert: jetztIso() });
     const snap = await einstRef().get();
     const alt = snap.exists ? snap.data() : {};
     await einstRef().set({ ...alt, zyklus: { von: neuVon, bis: neuBis }, gespartVorher: r2((Number(alt.gespartVorher) || 0) + R.sparErledigt), sparUeberwiesen: false, sparAm: null, geaendert: jetztIso() });
@@ -1268,6 +1289,17 @@ document.addEventListener('click', async ev => {
   if (a === 'umbuchung-neu') return umbuchungFenster();
   if (a === 'schnell-art') { document.activeElement?.blur(); const q = S.schnell; S.schnell = { ...schnellLeer(el.dataset.v === 'einnahme' ? 'einnahme' : 'ausgabe'), betrag: q.betrag }; render(); return; }
   if (a === 'abschluss-start') return abschlussFenster();
+  if (a === 'nachtragen') { const R = rechnen(); return buchungFenster('ausgabe', null, { datum: R.abgleichTag ? plusTage(R.abgleichTag, -1) : heute(), bereich: 'sonstiges' }); }
+  if (a === 'ausbuchen') {
+    const R = rechnen(); if (R.korrektur == null || Math.abs(R.korrektur) < 0.01) return; el.disabled = true;
+    const z = R.E.zyklus; let datum = R.abgleichTag || z.von; if (datum < z.von) datum = z.von; if (datum > z.bis) datum = z.bis;
+    const minus = R.korrektur < 0;
+    // Geht nicht in den Kontostand (der stimmt ja schon), nur in die Auswertung: so geht die Rechnung auf
+    const daten = { art: minus ? 'ausgabe' : 'einnahme', titel: minus ? 'Nicht eingetragen (Abgleich-Unterschied)' : 'Nicht eingetragen (Abgleich-Unterschied)', betrag: r2(Math.abs(R.korrektur)), datum, quelle: 'konto', von: vonWahl(), erledigt: true, erledigtAm: null, nachgetragen: true, erstellt: jetztIso(), geaendert: jetztIso() };
+    if (minus) daten.bereich = 'sonstiges'; else daten.monatlich = false;
+    await schreiben(() => S.db.collection('buchungen').doc().set(daten), `Ausgebucht: ${eur(R.korrektur)} unter „Sonstiges“`);
+    return;
+  }
   if (a === 'alt-erledigt') {
     const b = S.buchungen.find(x => x.id === id); if (!b) return; el.disabled = true;
     // Gab es danach schon einen Abgleich, steckt das Geld schon im Kontostand: dann den Kontostand nicht nochmal ändern
