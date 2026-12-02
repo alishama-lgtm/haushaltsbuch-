@@ -227,7 +227,7 @@ details.how .kv { font-size: 15px; }
     <div class="card"><h3>Haushaltsbuch wird geladen …</h3><p class="muted">Hier erscheinen gleich eure Zahlungen, Einnahmen, Budgets und der Monatsplan.</p>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot"><span>Gespeichert nur auf diesem Gerät · Version 4</span><span id="gespeichert">—</span></footer>
+  <footer class="foot"><span>Gespeichert nur auf diesem Gerät · Version 5</span><span id="gespeichert">—</span></footer>
 </div>
 <div id="veil" class="veil" hidden></div>
 <div id="toast" class="toast" hidden></div>
@@ -252,7 +252,7 @@ const S = {
   sample: null, bildOk: false, bildTypen: 'image/*',
   schnell: null, offenerBereich: null, importVorschau: null, importFehler: '',
 };
-const schnellLeer = () => ({ betrag: '', titel: '', bereich: 'lebensmittel', bereichManuell: false, quelle: 'konto', datum: null, status: '', laeuft: false });
+const schnellLeer = (art = 'ausgabe') => ({ art, betrag: '', titel: '', bereich: 'lebensmittel', bereichManuell: false, quelle: 'konto', datum: null, status: '', laeuft: false });
 S.schnell = schnellLeer();
 
 /* ───────── Helfer ───────── */
@@ -288,6 +288,7 @@ const tmj = s => s ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : '�
 const MONATE = ['Jänner','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const monatName = ym => `${MONATE[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const MONAT_RE = new RegExp('\\b(' + [...MONATE, 'Januar', 'Feber'].join('|') + ')\\b', 'g');
+const naechsterMonatsname = t => String(t || '').replace(MONAT_RE, m => { const i = m === 'Januar' ? 0 : m === 'Feber' ? 1 : MONATE.indexOf(m); return MONATE[(i + 1) % 12]; });
 function plusMonat(iso) {
   const [y, m, d] = iso.split('-').map(Number);
   const ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1;
@@ -352,8 +353,9 @@ function wochen(E) {
 function rechnen() {
   const E = einst(); const z = E.zyklus;
   const inZ = b => b.datum >= z.von && b.datum <= z.bis;
-  const ein = S.buchungen.filter(b => b.art === 'einnahme' && inZ(b));
-  const zah = S.buchungen.filter(b => b.art === 'zahlung' && inZ(b));
+  const inZoderMit = b => inZ(b) || b.zyklusVon === z.von;   // aus dem letzten Zyklus mitgenommen
+  const ein = S.buchungen.filter(b => b.art === 'einnahme' && inZoderMit(b));
+  const zah = S.buchungen.filter(b => b.art === 'zahlung' && inZoderMit(b));
   const aus = S.buchungen.filter(b => b.art === 'ausgabe' && inZ(b));
   const R = {
     E, ein, zah, aus,
@@ -384,6 +386,12 @@ function rechnen() {
   R.start = R.jetzt == null ? null : r2(R.jetzt - R.einErhalten + R.zahBezahlt + R.alltag + R.sparErledigt);
   R.uebrig = R.start == null ? null : r2(R.einGesamt - R.zahGesamt - R.alltag - R.spar + R.start);
   R.uebrigOhne = R.jetzt == null ? null : r2(R.jetzt - R.zahOffen - R.sparOffen);
+  // Übertrag: der Rest, mit dem der letzte Zyklus abgeschlossen wurde. Korrektur = was ein Abgleich danach geändert hat.
+  const vorher = S.zyklen.find(x => x.bis === plusTage(z.von, -1) && typeof x.endstand === 'number');
+  R.uebertrag = vorher ? r2(vorher.endstand) : null; R.uebertragBis = vorher ? vorher.bis : null;
+  R.korrektur = R.uebertrag != null && R.start != null ? r2(R.start - R.uebertrag) : null;
+  // Was aus früheren Zyklen noch offen ist und nicht mitgenommen wurde
+  R.altOffen = S.buchungen.filter(b => (b.art === 'zahlung' || b.art === 'einnahme') && !b.erledigt && b.datum < z.von && b.zyklusVon !== z.von).sort((a, b) => a.datum.localeCompare(b.datum));
 
   // Budgets
   R.wochen = wochen(E);
@@ -444,10 +452,11 @@ const ALIAS = { hoffer: 'hofer', lidel: 'lidl', macdonald: 'mcdonalds', macdonal
 const ANZEIGE = { hofer: 'Hofer', lidl: 'Lidl', mcdonalds: "McDonald's", kaffee: 'Kaffee', neurologe: 'Neurologe', medikamente: 'Medikamente', zigaretten: 'Zigaretten' };
 const titelSchluessel = t => { const k = String(t || '').toLowerCase().replace(/[’'´`.\s-]+/g, ''); return ALIAS[k] || k; };
 /* Was wurde bisher wofür eingetragen? Daraus kommen Schnellwahl, Vorschläge und der passende Bereich. */
-function titelInfo() {
+const bereichMitNamen = k => bereiche().find(b => !b.ausWoche && b.id !== 'sonstiges' && titelSchluessel(b.name) === k);
+function titelInfo(art = 'ausgabe') {
   const gueltig = new Set(bereiche().map(b => b.id));
   const karte = new Map();
-  [...S.buchungen].filter(b => b.art === 'ausgabe' && (b.titel || '').trim() && !/^\d+([.,]\d+)?$/.test(b.titel.trim()))
+  [...S.buchungen].filter(b => b.art === art && (b.titel || '').trim() && !/^\d+([.,]\d+)?$/.test(b.titel.trim()))
     .sort((a, b) => String(a.erstellt || a.datum).localeCompare(String(b.erstellt || b.datum)))
     .forEach(b => {
       const k = titelSchluessel(b.titel); if (!k) return;
@@ -457,7 +466,7 @@ function titelInfo() {
       x.quelle = b.quelle === 'bar' ? 'bar' : 'konto'; x.zuletzt = b.datum;
       karte.set(k, x);
     });
-  karte.forEach(x => { x.festBetrag = x.n >= 2 && x.betraege.size === 1 ? [...x.betraege][0] : null; });
+  karte.forEach(x => { x.festBetrag = x.n >= 2 && x.betraege.size === 1 ? [...x.betraege][0] : null; const b = bereichMitNamen(x.key); if (b) x.bereich = b.id; });
   return karte;
 }
 /* Eine Einnahme, die eigentlich Geld vom Konto abheben war */
@@ -585,6 +594,18 @@ function pruefKarte(R) {
   S.buchungen.filter(istWieAbheben).forEach(b => punkte.push({
     text: `<b>„${esc(b.titel)}“ ${eur(b.betrag)}</b> (${tm(b.datum)}) steht als Einnahme. War das <b>Geld vom Konto abgehoben</b>? Dann ist es keine Einnahme, und auf dem Konto ist ${eur(b.betrag)} weniger, als die App gerade zeigt.`,
     knoepfe: `<button class="btn primary" data-a="zu-abheben" data-id="${esc(b.id)}">Ja, war Geld abheben</button><button class="btn" data-a="kein-abheben" data-id="${esc(b.id)}">Nein, echte Einnahme</button>` }));
+  R.altOffen.forEach(b => punkte.push({
+    text: `<b>${esc(b.titel)}</b> ${eur(b.betrag)} · ${tm(b.datum)} · aus dem letzten Zyklus noch ${b.art === 'zahlung' ? 'offen' : 'erwartet'}. Zählt gerade nirgends mit. Was ist damit?`,
+    knoepfe: `<button class="btn" data-a="alt-erledigt" data-id="${esc(b.id)}">✓ ${b.art === 'zahlung' ? 'Ist bezahlt' : 'Ist eingegangen'}</button><button class="btn" data-a="alt-mitnehmen" data-id="${esc(b.id)}">In diesen Zyklus mitnehmen</button><button class="btn danger-btn" data-a="alt-loeschen-frage" data-id="${esc(b.id)}">Löschen</button>` }));
+  bereiche().forEach(br => {
+    const k = titelSchluessel(br.name); if (br.ausWoche || br.id === 'sonstiges' || !k) return;
+    const falsch = S.buchungen.filter(b => b.art === 'ausgabe' && b.bereich !== br.id && titelSchluessel(b.titel) === k);
+    if (falsch.length) punkte.push({ text: `Es gibt den Bereich <b>„${esc(br.name)}“</b>. ${falsch.length} Einträge „${esc(br.name)}“ stehen noch unter einem anderen Bereich.`,
+      knoepfe: `<button class="btn" data-a="bereich-sammeln" data-id="${esc(br.id)}">Alle nach „${esc(br.name)}“ verschieben</button>` });
+  });
+  S.zyklen.filter(z => ['einnahmen', 'rechnungen', 'alltag', 'gespart', 'endstand'].every(f => z[f] == null)).forEach(z => punkte.push({
+    text: `Unter Verlauf steht ein abgeschlossener Monat <b>${tm(z.von)} – ${tmj(z.bis)}</b> ganz ohne Zahlen.`,
+    knoepfe: `<button class="btn" data-a="zyklus-leer-weg" data-id="${esc(z.id)}">Leeren Eintrag löschen</button>` }));
   const a = E.abgleich, abgTag = a && a.am ? isoTag(new Date(a.am)) : null, abgAlt = abgTag ? tageZwischen(abgTag, t) : null;
   if (abgAlt != null && abgAlt >= 10) punkte.push({
     text: `Kontostand zuletzt am ${tm(abgTag)} abgeglichen, vor ${abgAlt} Tagen. Kurz mit der Bank-App und der Geldbörse vergleichen, damit „jetzt vorhanden“ stimmt.`,
@@ -594,8 +615,8 @@ function pruefKarte(R) {
     text: sAlt == null ? 'Noch keine Sicherung gemacht. Die Daten liegen nur auf diesem Gerät.' : `Letzte Sicherung vor ${sAlt} Tagen. Die Daten liegen nur auf diesem Gerät.`,
     knoepfe: `<button class="btn" data-a="sicherung">Sicherung herunterladen</button>` });
   const rest = tageZwischen(t, E.zyklus.bis);
-  if (rest < 0) punkte.push({ cls: 'danger', text: `Der Gehaltszyklus ist am ${tm(E.zyklus.bis)} zu Ende. Jetzt abschließen, dann stehen Lohn und Fixkosten für den neuen Monat bereit.`, knoepfe: `<a class="btn" href="#einstellungen">Zum Abschluss</a>` });
-  else if (rest <= 2) punkte.push({ text: `Der Gehaltszyklus endet am ${tm(E.zyklus.bis)}. Danach unter Einstellungen „Zyklus abschließen“ tippen.`, knoepfe: '' });
+  if (rest < 0) punkte.push({ cls: 'danger', text: `Der Gehaltszyklus ist am ${tm(E.zyklus.bis)} zu Ende. Jetzt abschließen: Der Rest wird übertragen, Fixkosten und Lohn stehen für den neuen Monat bereit.`, knoepfe: `<button class="btn primary" data-a="abschluss-start">Jetzt abschließen</button>` });
+  else if (rest <= 2) punkte.push({ text: `Der Gehaltszyklus endet am ${tm(E.zyklus.bis)}. Dann hier auf „Jetzt abschließen“ tippen, der Rest wird übertragen.`, knoepfe: `<button class="btn" data-a="abschluss-start">Jetzt abschließen</button>` });
   if (!punkte.length) return '';
   return `<div class="card pruef"><div class="card-h"><h2>Bitte kurz prüfen</h2><span class="muted small">${punkte.length} ${punkte.length === 1 ? 'Punkt' : 'Punkte'}</span></div>
     <div>${punkte.map(p => `<div class="pp"><p class="small ${p.cls || ''}">${p.text}</p>${p.knoepfe ? `<div class="btn-row" style="justify-content:flex-start">${p.knoepfe}</div>` : ''}</div>`).join('')}</div></div>`;
@@ -607,10 +628,21 @@ function schnellKarte(R) {
   const tag = R.lmFrei != null && R.E.wochenbudget > 0 && R.tageRest > 0
     ? (R.lmFrei > 0 ? `<p class="small muted">Bis ${tm(R.E.zyklus.bis)} noch <b class="amt">${eur(R.lmFrei)}</b> für Einkäufe · etwa <b class="amt">${eur(R.proTag)}</b> pro Tag</p>`
                     : `<p class="small danger">Das Einkaufsbudget bis ${tm(R.E.zyklus.bis)} ist um <b class="amt">${eur(-R.lmFrei)}</b> überzogen.</p>`) : '';
-  const info = [...titelInfo().values()];
+  const istEin = q.art === 'einnahme';
+  const info = [...titelInfo(q.art).values()];
   const chips = info.filter(x => x.n >= 2).sort((a, b) => b.n - a.n || b.zuletzt.localeCompare(a.zuletzt)).slice(0, 8);
   const datumHinweis = q.datum && q.datum !== heute() ? ` Datum vom Bon: ${tmj(q.datum)}.` : '';
+  const umschalter = `<div class="seg" role="group" aria-label="Was eintragen?"><button type="button" data-a="schnell-art" data-v="ausgabe" aria-pressed="${!istEin}">− Ausgabe</button><button type="button" data-a="schnell-art" data-v="einnahme" aria-pressed="${istEin}">+ Einnahme</button></div>`;
+  if (istEin) return `<form class="card" id="schnell" novalidate><div class="card-h"><h2>Heute schnell eintragen</h2></div>
+    ${umschalter}
+    ${chips.length ? `<div class="chips" aria-label="Häufige Einnahmen">${chips.map(c => `<button type="button" class="chip" data-a="schnellwahl" data-k="${esc(c.key)}">${esc(c.name)}${c.festBetrag != null ? ' · ' + eur(c.festBetrag) : ''}</button>`).join('')}</div>` : ''}
+    <div class="grid2"><label class="f" for="q-betrag">Betrag in €<input id="q-betrag" class="amt-in" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${esc(q.betrag)}"></label>
+      <label class="f" for="q-titel">Woher?<input id="q-titel" type="text" list="q-vorschlaege" placeholder="z. B. Lohn Pizzeria" autocomplete="off" value="${esc(q.titel)}"><datalist id="q-vorschlaege">${info.map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist></label>
+      <label class="f" for="q-quelle">Geht auf<select id="q-quelle"><option value="konto" ${q.quelle !== 'bar' ? 'selected' : ''}>Konto</option><option value="bar" ${q.quelle === 'bar' ? 'selected' : ''}>Bar</option></select></label></div>
+    <p class="small muted">Wird als „heute eingegangen“ gespeichert. Erwartete Einnahmen (z. B. Lohn) trägst du unter „Einnahmen“ ein.</p>
+    <div class="btn-row"><button class="btn primary" type="submit">✓ Einnahme eintragen</button></div></form>`;
   return `<form class="card" id="schnell" novalidate><div class="card-h"><h2>Heute schnell eintragen</h2><button type="button" class="link" data-a="neu" data-art="ausgabe" aria-label="Ausgabe mit allen Feldern eintragen" style="font-size:26px;line-height:1">+</button></div>
+    ${umschalter}
     ${tag}
     ${chips.length ? `<div class="chips" aria-label="Häufige Einträge">${chips.map(c => `<button type="button" class="chip" data-a="schnellwahl" data-k="${esc(c.key)}">${esc(c.name)}${c.festBetrag != null ? ' · ' + eur(c.festBetrag) : ''}</button>`).join('')}</div>` : ''}
     ${S.bildOk ? `<div><label class="btn foto-btn" for="q-foto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v12H4z" fill="none"/><circle cx="12" cy="13" r="3.5" fill="none"/></svg>${q.laeuft ? 'Wird gelesen …' : 'Kassenbon fotografieren'}</label><input type="file" id="q-foto" class="vh" accept="${esc(S.bildTypen)}" ${q.laeuft ? 'disabled' : ''}></div>` : ''}
@@ -630,9 +662,12 @@ function monatsplan(R) {
       <div class="kv"><span class="k">Rechnungen, gesamt</span><span class="amt">− ${eur(R.zahGesamt)}</span></div>
       <div class="kv"><span class="k">Alltag, ausgegeben</span><span class="amt">− ${eur(R.alltag)}</span></div>
       <div class="kv"><span class="k">Sparbetrag</span><span class="amt">− ${eur(R.spar)}</span></div>
-      <div class="kv"><span class="k">Geld zu Zyklusbeginn</span><span class="amt">${eurOderStrich(R.start)}</span></div>
+      ${R.uebertrag != null ? `<div class="kv"><span class="k">Übertrag vom ${tm(R.uebertragBis)}</span><span class="amt">${eurS(R.uebertrag)}</span></div>
+      ${R.korrektur != null && Math.abs(R.korrektur) >= 0.01 ? `<div class="kv"><span class="k">Korrektur beim Kontostand-Abgleich</span><span class="amt">${eurS(R.korrektur)}</span></div>` : ''}`
+      : `<div class="kv"><span class="k">Geld zu Zyklusbeginn</span><span class="amt">${eurOderStrich(R.start)}</span></div>`}
       <div class="kv total"><span class="k">Voraussichtlich übrig</span><span class="amt">${eurOderStrich(R.uebrig)}</span></div>
     </div>
+    ${R.korrektur != null && Math.abs(R.korrektur) >= 0.01 ? `<p class="small muted">Die Korrektur ist der Unterschied zwischen dem Rest laut App und dem echten Kontostand beim Abgleich. Meist sind das Ausgaben oder Einnahmen, die nicht eingetragen wurden.</p>` : ''}
     ${R.start == null ? `<p class="small danger">„Geld zu Zyklusbeginn“ fehlt, weil noch kein Kontostand eingetragen ist: Einstellungen → Konto &amp; Bargeld → Abgleichen.</p>` : ''}
     <div class="split" role="img" aria-label="Rechnungen ${Math.round(pa)} Prozent, Alltag und Sparen ${Math.round(100 - pa)} Prozent"><i style="width:${pa.toFixed(1)}%"></i><i style="width:${(100 - pa).toFixed(1)}%"></i></div>
     <div class="top small muted" style="display:flex;justify-content:space-between"><span>Rechnungen</span><span>Alltag &amp; Sparen</span></div>
@@ -658,6 +693,7 @@ function uebersicht(R, kopf) {
   <div class="card hl">
     <div><div class="eyebrow">Konto &amp; Bar · jetzt vorhanden</div><div class="hero-n amt">${eurOderStrich(R.jetzt)}</div>
       ${R.jetzt == null ? `<p class="small">Noch kein Kontostand eingetragen. <a class="link" href="#einstellungen">Einstellungen → Abgleichen</a></p>` : `<p class="small muted amt">${eurS(R.konto)} Konto · ${eurS(R.bar)} bar</p>`}
+      ${R.uebertrag != null ? `<p class="small muted amt">Gestartet mit ${eurS(R.uebertrag)} Rest aus dem letzten Zyklus${R.korrektur != null && Math.abs(R.korrektur) >= 0.01 ? `, beim Abgleich um ${eurS(R.korrektur)} korrigiert` : ''}.</p>` : ''}
       ${S.nurLesen ? '' : `<div class="btn-row" style="justify-content:flex-start;gap:18px;padding-top:6px"><button class="link small" data-a="umbuchung-neu">⇄ Geld abgehoben</button><button class="link small" data-a="abgleichen">Stimmt nicht? Abgleichen</button></div>`}</div>
     <div style="border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:6px"><div class="eyebrow">Nach offenen Zahlungen übrig</div>
       <div class="hero-n acc amt ${R.uebrig != null && R.uebrig < 0 ? 'danger' : ''}">${eurOderStrich(R.uebrig)}</div>
@@ -876,7 +912,7 @@ function einstellungen(R, kopf) {
     <p class="small muted">${E.abgleich ? `Letzter Abgleich ${zeitpunkt(E.abgleich.am)}: Konto ${eur(E.abgleich.konto)}, Bargeld ${eur(E.abgleich.bar)}. Alles, was ihr danach als bezahlt, eingegangen oder ausgegeben eintragt, rechnet die Seite dazu. Schau ab und zu auf die Bank-App und gleich hier ab.` : 'Trag einmal ein, was gerade auf dem Konto und in der Geldbörse ist. Ab dann rechnet die Seite mit.'}</p></div>
   <div class="card"><h2>Zyklus abschließen</h2>
     <p class="small muted">Am Ende des Gehaltszyklus: speichert die Zahlen dieses Zyklus unter „Verlauf“ und stellt den nächsten Zyklus ein (${tmj(plusTage(E.zyklus.bis, 1))} – ${tmj(naechstesEnde(E))}). Die Buchungen bleiben erhalten. Eure Fixkosten werden für den neuen Zyklus als Zahlungen übernommen, Einnahmen mit „Kommt jeden Monat“ als erwartet (Betrag bitte prüfen).</p>
-    ${S.nurLesen ? '' : `<div id="abschluss-box"><button class="btn" data-a="abschluss-frage">Zyklus abschließen …</button></div>`}</div>
+    ${S.nurLesen ? '' : `<div id="abschluss-box"><button class="btn" data-a="abschluss-start">Zyklus abschließen …</button></div>`}</div>
   <div class="card"><h2>Sicherung</h2>
     <p class="small muted">Eure Daten liegen <b>nur auf diesem Gerät</b>. Lade ab und zu eine Sicherung herunter, zum Beispiel einmal im Monat beim Zyklus-Abschluss. Geht das Handy verloren, ist sonst alles weg.</p>
     <div class="btn-row" style="justify-content:flex-start"><button class="btn primary" data-a="sicherung">Sicherung herunterladen</button><button class="btn" data-a="tabelle">Als Tabelle für Excel</button></div>
@@ -1058,6 +1094,7 @@ function zyklusFenster(z) {
       const zahl = id => { const s = $(id).value.trim(); return s ? parseEuro(s) : null; };
       const w = { einnahmen: zahl('#z-ein'), rechnungen: zahl('#z-rech'), alltag: zahl('#z-all'), gespart: zahl('#z-spar'), endstand: zahl('#z-end') };
       if (Object.values(w).some(v => v !== null && !isFinite(v))) return 'Ein Betrag ist nicht lesbar. Bitte so schreiben: 1234,56';
+      if (Object.values(w).every(v => v === null)) return 'Bitte mindestens einen Betrag eintragen, sonst ist der Eintrag leer.';
       const ref = neu ? S.db.collection('zyklen').doc() : S.db.doc('zyklen/' + z.id);
       const ok = await schreiben(() => ref.set({ ...stripMeta(z), von, bis, ...w, notiz: $('#z-notiz').value.trim(), geaendert: jetztIso() }), 'Monat gespeichert');
       if (ok) schliesse(); return ok ? '' : 'Nicht gespeichert.';
@@ -1096,27 +1133,66 @@ async function fixUebernehmen() {
   const ok = await schreiben(async () => { for (const f of S.fix) n += await fixInZyklus(f, E, false); });
   if (ok) toast(n ? `${n} Zahlung${n === 1 ? '' : 'en'} übernommen` : 'Alles schon übernommen');
 }
-async function zyklusAbschliessen() {
+function abschlussFenster() {
   const R = rechnen(); const E = R.E;
   const neuVon = plusTage(E.zyklus.bis, 1), neuBis = naechstesEnde(E);
-  let n = 0, nEin = 0;
+  const offen = [...R.zah, ...R.ein].filter(b => !b.erledigt).sort((a, b) => a.datum.localeCompare(b.datum));
+  // Jede Einnahme nur einmal anbieten (bei mehreren gleichen die letzte)
+  const einn = [...new Map(R.ein.filter(b => b.titel).sort((a, b) => a.datum.localeCompare(b.datum)).map(b => [titelSchluessel(b.titel), b])).values()];
+  const nFix = S.fix.filter(f => f.aktiv !== false).length;
+  oeffne(`<h2>Zyklus abschließen</h2>
+    <p class="small muted">Der jetzige Zyklus ${tm(E.zyklus.von)} – ${tmj(E.zyklus.bis)} kommt unter „Verlauf“. Der neue Zyklus geht von <b>${tmj(neuVon)} bis ${tmj(neuBis)}</b>.</p>
+    <div class="banner info"><b>Diesen Rest nimmst du mit: ${eurOderStrich(R.jetzt)}</b>${R.jetzt == null ? '' : `<br><span class="amt">${eurS(R.konto)} Konto · ${eurS(R.bar)} bar</span>`}<br>Damit startet der neue Zyklus.</div>
+    ${offen.length ? `<div class="f"><h3>Noch offen – was passiert damit?</h3>${offen.map((b, i) => `<div style="display:flex;flex-direction:column;gap:6px;padding-top:6px"><span><b>${esc(b.titel)}</b> <span class="amt">${eur(b.betrag)}</span> · ${tm(b.datum)} · ${b.art === 'zahlung' ? 'Zahlung' : 'Einnahme'}</span>${seg('ab-o-' + i, [['mit', 'Mitnehmen'], ['ok', b.art === 'zahlung' ? 'Ist bezahlt' : 'Ist da'], ['weg', 'Löschen']], 'mit')}</div>`).join('')}</div>` : ''}
+    ${einn.length ? `<div class="f"><h3>Kommt im neuen Zyklus wieder?</h3>${einn.map((b, i) => `<label class="check"><input type="checkbox" id="ab-m-${i}" ${b.monatlich ? 'checked' : ''}><span>${esc(b.titel)} <span class="amt">${eur(b.betrag)}</span></span></label>`).join('')}
+      <p class="small muted">Angehakte Einnahmen stehen im neuen Zyklus als „erwartet“, mit dem Betrag von jetzt. Bitte dann mit dem Lohnzettel vergleichen.</p></div>` : ''}
+    <p class="small muted">${nFix} Fixkosten werden für den neuen Zyklus als Zahlungen angelegt.</p>
+    <div class="btn-row"><button type="button" class="btn" data-a="schliessen">Abbrechen</button><button type="submit" class="btn primary">Abschließen und neu starten</button></div>`, async () => {
+      const ent = offen.map((b, i) => ({ b, w: segWert('ab-o-' + i) || 'mit' }));
+      const monatlich = new Map(einn.map((b, i) => [titelSchluessel(b.titel), !!($('#ab-m-' + i) && $('#ab-m-' + i).checked)]));
+      const ok = await zyklusAbschliessen({ ent, monatlich });
+      if (ok) schliesse(); return ok ? '' : 'Nicht abgeschlossen. Bitte nochmal versuchen.';
+    });
+}
+async function zyklusAbschliessen({ ent = [], monatlich = null } = {}) {
+  const R = rechnen(); const E = R.E;
+  const neuVon = plusTage(E.zyklus.bis, 1), neuBis = naechstesEnde(E);
+  // Zahlen für den Verlauf: so, wie es nach den Entscheidungen oben aussieht
+  let einErh = R.einErhalten, zahBez = R.zahBezahlt, endstand = R.jetzt, mitZah = 0;
+  for (const { b, w } of ent) {
+    if (w === 'ok') { if (b.art === 'zahlung') { zahBez += b.betrag; if (endstand != null) endstand -= b.betrag; } else { einErh += b.betrag; if (endstand != null) endstand += b.betrag; } }
+    if (w === 'mit' && b.art === 'zahlung') mitZah += b.betrag;
+  }
+  let n = 0, nEin = 0, nMit = 0;
   const ok = await schreiben(async () => {
-    await S.db.collection('zyklen').doc().set({ von: E.zyklus.von, bis: E.zyklus.bis, einnahmen: R.einErhalten, rechnungen: R.zahBezahlt, alltag: R.alltag, gespart: R.sparErledigt, endstand: R.jetzt, offenUebernommen: R.zahOffen, notiz: R.zahOffen ? `${eur(R.zahOffen)} Zahlungen waren noch offen` : '', geaendert: jetztIso() });
+    for (const { b, w } of ent) {
+      if (w === 'ok') await S.db.doc('buchungen/' + b.id).update({ erledigt: true, erledigtAm: jetztIso(), geaendert: jetztIso() });
+      else if (w === 'weg') await S.db.doc('buchungen/' + b.id).delete();
+      else { await S.db.doc('buchungen/' + b.id).update({ zyklusVon: neuVon, geaendert: jetztIso() }); nMit++; }
+    }
+    await S.db.collection('zyklen').doc().set({ von: E.zyklus.von, bis: E.zyklus.bis, einnahmen: r2(einErh), rechnungen: r2(zahBez), alltag: R.alltag, gespart: R.sparErledigt, endstand: endstand == null ? null : r2(endstand), offenUebernommen: r2(mitZah), notiz: nMit ? `${nMit} offene Punkte in den neuen Zyklus mitgenommen` : '', geaendert: jetztIso() });
     const snap = await einstRef().get();
     const alt = snap.exists ? snap.data() : {};
     await einstRef().set({ ...alt, zyklus: { von: neuVon, bis: neuBis }, gespartVorher: r2((Number(alt.gespartVorher) || 0) + R.sparErledigt), sparUeberwiesen: false, sparAm: null, geaendert: jetztIso() });
     const E2 = { zyklus: { von: neuVon, bis: neuBis } };
     for (const f of S.fix) n += await fixInZyklus(f, E2, false);
-    for (const b of R.ein.filter(b => b.monatlich)) {
+    const gesehen = new Set();
+    for (const b of [...R.ein].sort((x, y) => y.datum.localeCompare(x.datum))) {
+      const k = titelSchluessel(b.titel); if (!k || gesehen.has(k)) continue; gesehen.add(k);
+      const wieder = monatlich ? !!monatlich.get(k) : !!b.monatlich;
+      if (!!b.monatlich !== wieder) await S.db.doc('buchungen/' + b.id).update({ monatlich: wieder, geaendert: jetztIso() });
+      if (!wieder) continue;
       let datum = plusMonat(b.datum);
-      if (datum < neuVon || datum > neuBis) continue;
-      const titel = b.titel.replace(MONAT_RE, MONATE[Number(datum.slice(5, 7)) - 1]);
+      if (datum < neuVon) datum = neuVon;
+      if (datum > neuBis) continue;
+      const titel = naechsterMonatsname(b.titel);
       if (S.buchungen.some(x => x.art === 'einnahme' && x.datum >= neuVon && x.datum <= neuBis && gleicherName(x.titel, titel))) continue;
       await S.db.collection('buchungen').doc().set({ art: 'einnahme', titel, betrag: r2(b.betrag), datum, quelle: b.quelle || 'konto', von: b.von || vonWahl(), monatlich: true, vomVormonat: true, erledigt: false, erledigtAm: null, erstellt: jetztIso(), geaendert: jetztIso() });
       nEin++;
     }
   });
-  if (ok) { toast(`Neuer Zyklus: ${tm(neuVon)} – ${tmj(neuBis)} · ${n} Fixkosten${nEin ? `, ${nEin} Einnahme${nEin === 1 ? '' : 'n'}` : ''} übernommen`); location.hash = '#uebersicht'; }
+  if (ok) { toast(`Neuer Zyklus ${tm(neuVon)} – ${tmj(neuBis)}: Rest ${eurOderStrich(endstand == null ? null : r2(endstand))} übertragen · ${n} Fixkosten${nEin ? `, ${nEin} Einnahme${nEin === 1 ? '' : 'n'}` : ''}`); location.hash = '#uebersicht'; }
+  return ok;
 }
 async function sicherung() {
   if (!S.downloads) return;
@@ -1190,6 +1266,25 @@ document.addEventListener('click', async ev => {
   if (a === 'neu') return buchungFenster(el.dataset.art);
   if (a === 'bearbeiten') { const b = S.buchungen.find(x => x.id === id); if (b) (b.art === 'umbuchung' ? umbuchungFenster(b) : buchungFenster(b.art, b)); return; }
   if (a === 'umbuchung-neu') return umbuchungFenster();
+  if (a === 'schnell-art') { document.activeElement?.blur(); const q = S.schnell; S.schnell = { ...schnellLeer(el.dataset.v === 'einnahme' ? 'einnahme' : 'ausgabe'), betrag: q.betrag }; render(); return; }
+  if (a === 'abschluss-start') return abschlussFenster();
+  if (a === 'alt-erledigt') {
+    const b = S.buchungen.find(x => x.id === id); if (!b) return; el.disabled = true;
+    // Gab es danach schon einen Abgleich, steckt das Geld schon im Kontostand: dann den Kontostand nicht nochmal ändern
+    const ab = einst().abgleich, schonDrin = ab && ab.am && isoTag(new Date(ab.am)) >= b.datum;
+    await schreiben(() => S.db.doc('buchungen/' + id).update({ erledigt: true, erledigtAm: schonDrin ? null : jetztIso(), geaendert: jetztIso() }),
+      schonDrin ? `Vermerkt. Der Kontostand vom Abgleich am ${tm(isoTag(new Date(ab.am)))} enthält das schon.` : (b.art === 'zahlung' ? 'Als bezahlt vermerkt' : 'Als eingegangen vermerkt'));
+    return;
+  }
+  if (a === 'alt-mitnehmen') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).update({ zyklusVon: einst().zyklus.von, geaendert: jetztIso() }), 'In diesen Zyklus mitgenommen'); return; }
+  if (a === 'alt-loeschen-frage') { el.outerHTML = `<button class="btn danger-btn" data-a="alt-loeschen-ja" data-id="${esc(id)}">Wirklich löschen?</button>`; return; }
+  if (a === 'alt-loeschen-ja') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).delete(), 'Gelöscht'); return; }
+  if (a === 'zyklus-leer-weg') { el.disabled = true; await schreiben(() => S.db.doc('zyklen/' + id).delete(), 'Leeren Eintrag gelöscht'); return; }
+  if (a === 'bereich-sammeln') {
+    const br = bereiche().find(x => x.id === id); if (!br) return; el.disabled = true; const k = titelSchluessel(br.name); let n = 0;
+    await schreiben(async () => { for (const b of S.buchungen.filter(b => b.art === 'ausgabe' && b.bereich !== br.id && titelSchluessel(b.titel) === k)) { await S.db.doc('buchungen/' + b.id).update({ bereich: br.id, geaendert: jetztIso() }); n++; } });
+    toast(`${n} Einträge nach „${br.name}“ verschoben`); return;
+  }
   if (a === 'erledigt-ja') { el.disabled = true; await erledigtUmschalten(id, true); return; }
   if (a === 'zu-abheben') {
     const b = S.buchungen.find(x => x.id === id); if (!b) return; el.disabled = true;
@@ -1199,7 +1294,7 @@ document.addEventListener('click', async ev => {
   }
   if (a === 'kein-abheben') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).update({ keinAbheben: true, geaendert: jetztIso() }), 'Gemerkt'); return; }
   if (a === 'schnellwahl') {
-    const x = titelInfo().get(el.dataset.k); if (!x) return;
+    const x = titelInfo(S.schnell.art).get(el.dataset.k); if (!x) return;
     document.activeElement && document.activeElement.blur && document.activeElement.blur();
     Object.assign(S.schnell, { titel: x.name, bereich: x.bereich, bereichManuell: false, quelle: x.quelle });
     if (x.festBetrag != null) S.schnell.betrag = amtIn(x.festBetrag);
@@ -1226,9 +1321,6 @@ document.addEventListener('click', async ev => {
     if (!(v >= 0)) return toast('Bitte einen Betrag eintragen, z. B. 150.');
     $('#wochenbudget').blur(); await einstAendern({ wochenbudget: v }, 'Wochenbudget gespeichert'); return;
   }
-  if (a === 'abschluss-frage') { $('#abschluss-box').innerHTML = `<div class="btn-row" style="justify-content:flex-start"><button class="btn primary" data-a="abschluss-ja">Ja, abschließen</button><button class="btn" data-a="abschluss-nein">Abbrechen</button></div>`; return; }
-  if (a === 'abschluss-nein') return render();
-  if (a === 'abschluss-ja') { el.disabled = true; return zyklusAbschliessen(); }
   if (a === 'sicherung') return sicherung();
   if (a === 'tabelle') return tabelle();
   if (a === 'import-nein') { S.importVorschau = null; render(); return; }
@@ -1258,15 +1350,17 @@ document.addEventListener('input', ev => {
   const f = Q_FELD[ev.target.id]; if (!f || ev.target.value === '__neu') return;
   S.schnell[f] = ev.target.value;
   if (ev.target.id === 'q-bereich') S.schnell.bereichManuell = true;
-  if (ev.target.id === 'q-titel' && !S.schnell.bereichManuell) {
-    const x = titelInfo().get(titelSchluessel(ev.target.value));
+  if (ev.target.id === 'q-titel' && !S.schnell.bereichManuell && S.schnell.art !== 'einnahme') {
+    const k = titelSchluessel(ev.target.value);
+    const x = titelInfo().get(k), nb = bereichMitNamen(k);
     const sel = $('#q-bereich');
-    if (x && sel) { S.schnell.bereich = x.bereich; sel.value = x.bereich; S.schnell.quelle = x.quelle; const qq = $('#q-quelle'); if (qq) qq.value = x.quelle; }
+    if (sel && (x || nb)) { S.schnell.bereich = x ? x.bereich : nb.id; sel.value = S.schnell.bereich; }
+    if (x) { S.schnell.quelle = x.quelle; const qq = $('#q-quelle'); if (qq) qq.value = x.quelle; }
   }
 });
 document.addEventListener('change', async ev => {
   const el = ev.target;
-  if (el.id === 'q-bereich' && el.value === '__neu') { el.value = S.schnell.bereich; return bereichFenster(null, id => { S.schnell.bereich = id; render(); }); }
+  if (el.id === 'q-bereich' && el.value === '__neu') { el.value = S.schnell.bereich; return bereichFenster(null, id => { S.schnell.bereich = id; S.schnell.bereichManuell = true; render(); }); }
   if (Q_FELD[el.id]) { S.schnell[Q_FELD[el.id]] = el.value; if (el.id === 'q-bereich') S.schnell.bereichManuell = true; return; }
   if (el.id === 'q-foto') { const f = el.files && el.files[0]; if (f) bonLesen(f); return; }
   if (el.id === 'import-datei') {
@@ -1294,6 +1388,14 @@ async function bonLesen() {}
 async function schnellEintragen() {
   const betrag = parseEuro($('#q-betrag').value);
   if (!(betrag > 0)) { toast('Bitte einen Betrag eintragen, z. B. 23,40.'); return; }
+  if (S.schnell.art === 'einnahme') {
+    const titel = $('#q-titel').value.trim(); if (!titel) { toast('Bitte eintragen, woher das Geld kommt.'); return; }
+    document.activeElement?.blur();
+    const neu = { art: 'einnahme', betrag, titel, quelle: $('#q-quelle').value === 'bar' ? 'bar' : 'konto', datum: heute(), von: vonWahl(), monatlich: false, erledigt: true, erledigtAm: jetztIso(), erstellt: jetztIso(), geaendert: jetztIso() };
+    const ok = await schreiben(() => S.db.collection('buchungen').doc().set(neu), `Einnahme eingetragen: ${eur(betrag)}`);
+    if (ok) { S.schnell = schnellLeer('einnahme'); render(); }
+    return;
+  }
   const daten = { art: 'ausgabe', betrag, titel: $('#q-titel').value.trim(), bereich: $('#q-bereich').value || 'sonstiges', quelle: $('#q-quelle').value === 'bar' ? 'bar' : 'konto', datum: S.schnell.datum || heute(), von: vonWahl(), erledigt: true, erledigtAm: jetztIso(), erstellt: jetztIso(), geaendert: jetztIso() };
   const knopf = $('#schnell button[type="submit"]'); if (knopf) knopf.disabled = true;
   document.activeElement?.blur();
