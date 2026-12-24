@@ -210,7 +210,7 @@ textarea { resize: vertical; }
     <div class="card"><h2>Haushaltsbuch wird geladen …</h2>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 8 · <span id="gespeichert">—</span></footer>
+  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 9 · <span id="gespeichert">—</span></footer>
 </div>
 <nav class="leiste" id="leiste" aria-label="Hauptmenü"><div class="innen">
   <a href="#uebersicht" data-t="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Übersicht</a>
@@ -1458,6 +1458,26 @@ const geraetDownloads = {
     return { status: 'saved' };
   },
 };
+
+/* ───────── Neue Version selbst holen ─────────
+   Das iPhone holt eine offene App nur nach vorne, ohne sie neu zu laden. Darum beim Zurückkommen nachsehen, ob es eine neuere gibt.
+   Neu geladen wird nur, wenn gerade nichts eingetippt wird. Die Daten liegen im Browser-Speicher und bleiben. */
+const versionIn = t => Number((/Version (\d+)/.exec(t) || [])[1]) || 0;
+let zuletztGesucht = 0;
+async function neueVersionHolen() {
+  if (!location.protocol.startsWith('http') || Date.now() - zuletztGesucht < 60000) return;
+  zuletztGesucht = Date.now();
+  try {
+    const antwort = await fetch('index.html', { cache: 'no-cache' }); if (!antwort.ok) return;
+    const neu = versionIn((/<footer[\s\S]*?<\/footer>/.exec(await antwort.text()) || [])[0] || '');
+    if (neu <= versionIn($('.foot').textContent) || !$('#veil').hidden || document.activeElement?.matches('input,select,textarea')) return;
+    // Pro Version nur ein Versuch, damit sie nie im Kreis lädt
+    if (sessionStorage.getItem('hb_geladen') === String(neu)) return;
+    sessionStorage.setItem('hb_geladen', String(neu)); location.reload();
+  } catch { /* kein Netz: beim nächsten Mal */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') neueVersionHolen(); });
+window.addEventListener('pageshow', ev => { if (ev.persisted) neueVersionHolen(); });
 
 /* ───────── Start ───────── */
 render();
