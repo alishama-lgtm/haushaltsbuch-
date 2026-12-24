@@ -6,7 +6,8 @@
 <title>Unser Haushaltsbuch</title>
 <meta name="description" content="Haushaltsbuch: Zahlungen, Fixkosten, Wochenbudget und Monatsplan. Alle Daten bleiben auf diesem Gerät.">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#2b6a5e">
+<meta name="theme-color" content="#f1f3ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1513" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Haushalt">
@@ -17,225 +18,214 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&display=swap">
 <style>
-/* Layout: eine schmale Handy-Spalte, Reiter als Chips, Karten nur für echte Einheiten (Zahlungen, Budgets, Plan) */
+/* ───────── Gestaltungsregeln ─────────
+   Schrift: 5 Größen (15 Nebentext · 17 Text · 20 Überschrift · 26 Seitentitel · 30 Beträge), dazu 12 nur in der Leiste unten.
+   Abstand: 4 · 8 · 12 · 16 · 24.   Ecken: 12 Felder/Knöpfe · 16 Karten/Fenster · rund.
+   Alles zum Antippen ist mindestens 48 hoch (--tipp).
+   Pro Ansicht höchstens EIN voller grüner Knopf. Rot nur für „drüber“, „überfällig“ und Löschen.
+   Aufbau jeder Seite: zuerst die Zahl, dann was zu tun ist, Erklärungen zugeklappt. */
 :root {
-  --bg: #f1f3ee;
-  --surface: #ffffff;
-  --sunk: #f4f5f1;
-  --ink: #16302a;
-  --muted: #64716c;
-  --line: #e1e5de;
-  --accent: #2b6a5e;
-  --accent-soft: #e4eee9;
-  --on-accent: #ffffff;
-  --danger: #b0472d;
-  --danger-soft: #f8e9e4;
-  --ok: #2d7a4c;
-  --bar-a: #a9c3bb;
-  --warn-bg: #fbf0e0;
-  --warn-ink: #85561a;
+  --bg: #f1f3ee; --surface: #ffffff; --sunk: #f1f3ee; --ink: #16302a; --muted: #55635d; --line: #dfe4dc;
+  --accent: #2b6a5e; --accent-soft: #e4eee9; --on-accent: #ffffff;
+  --danger: #a63f26; --danger-soft: #f8e9e4; --ok: #2d7a4c; --bar-a: #a9c3bb; --warn-bg: #fbf0e0; --warn-ink: #7a4e16;
   --font-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
   --font-body: "Figtree", -apple-system, "Segoe UI", system-ui, sans-serif;
-  --r: 14px;
+  --fs-nav: 12px; --fs-s: 15px; --fs-m: 17px; --fs-l: 20px; --fs-xl: 26px; --fs-zahl: 30px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px;
+  --r1: 12px; --r2: 16px; --rund: 999px; --tipp: 48px; --leiste: 68px;
+  --unten: env(safe-area-inset-bottom, 0px);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0e1513; --surface: #15201d; --sunk: #1a2724; --ink: #e6eeeb; --muted: #97a6a0;
-    --line: #26342f; --accent: #74bcac; --accent-soft: #1b302a; --on-accent: #0e1513;
-    --danger: #e58b70; --danger-soft: #3a211b; --ok: #74c695; --bar-a: #3c5a52; --warn-bg: #33281a; --warn-ink: #e8bf86; color-scheme: dark;
+    --bg: #0e1513; --surface: #15201d; --sunk: #1d2b27; --ink: #e6eeeb; --muted: #a3b2ac; --line: #2a3934;
+    --accent: #74bcac; --accent-soft: #1b302a; --on-accent: #0e1513;
+    --danger: #ec9379; --danger-soft: #3a211b; --ok: #74c695; --bar-a: #3c5a52; --warn-bg: #33281a; --warn-ink: #e8bf86; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0e1513; --surface: #15201d; --sunk: #1a2724; --ink: #e6eeeb; --muted: #97a6a0;
-  --line: #26342f; --accent: #74bcac; --accent-soft: #1b302a; --on-accent: #0e1513;
-  --danger: #e58b70; --danger-soft: #3a211b; --ok: #74c695; --bar-a: #3c5a52; --warn-bg: #33281a; --warn-ink: #e8bf86; color-scheme: dark;
+  --bg: #0e1513; --surface: #15201d; --sunk: #1d2b27; --ink: #e6eeeb; --muted: #a3b2ac; --line: #2a3934;
+  --accent: #74bcac; --accent-soft: #1b302a; --on-accent: #0e1513;
+  --danger: #ec9379; --danger-soft: #3a211b; --ok: #74c695; --bar-a: #3c5a52; --warn-bg: #33281a; --warn-ink: #e8bf86; color-scheme: dark;
 }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; color-scheme: light; }
-:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
-body { margin: 0; }
-img { max-width: 100%; }
-body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.45; }
-.wrap { max-width: 600px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 18px 40px; display: flex; flex-direction: column; gap: 18px; }
-.num, .amt { font-variant-numeric: tabular-nums; }
-h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
-h1 { font-size: clamp(30px, 8vw, 40px); line-height: 1.05; }
-h2 { font-size: 21px; }
-h3 { font-size: 17px; }
+html { -webkit-text-size-adjust: 100%; }
+html.offen { overflow: hidden; }
+[tabindex="-1"]:focus { outline: none; }
+:root { padding-top: env(safe-area-inset-top, 0px); }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: var(--fs-m); line-height: 1.4; }
+.wrap { max-width: 600px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: var(--s4) calc(var(--leiste) + var(--unten) + var(--s5)); display: flex; flex-direction: column; gap: var(--s4); }
+main { display: flex; flex-direction: column; gap: var(--s4); }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; line-height: 1.2; }
+h1 { font-size: var(--fs-xl); } h2 { font-size: var(--fs-l); } h3 { font-size: var(--fs-m); }
 p { margin: 0; }
-.muted { color: var(--muted); }
-.small { font-size: 14px; }
-.danger { color: var(--danger); }
-.ok { color: var(--ok); }
+button { font: inherit; cursor: pointer; color: inherit; }
+.amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.muted { color: var(--muted); } .small { font-size: var(--fs-s); }
+.danger { color: var(--danger); } .ok { color: var(--ok); } .warn-text { color: var(--warn-ink); }
+.vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+:is(a, button, input, select, textarea, summary, [role="button"]):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 /* Kopf */
-.head { display: flex; align-items: center; gap: 14px; }
-.mark { width: 48px; height: 48px; border-radius: 13px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; font-size: 18px; flex: none; }
-.head .t { min-width: 0; }
-.head h2 { font-size: 22px; }
-nav.tabs { display: flex; flex-wrap: wrap; gap: 4px 6px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
-nav.tabs a { text-decoration: none; color: var(--muted); padding: 8px 12px; border-radius: 10px; font-weight: 500; font-size: 16px; }
-nav.tabs a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
-nav.tabs a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.bar-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.who { display: flex; align-items: center; gap: 10px; }
-.sync { font-size: 14px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
-.sync::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.sync[data-s="ok"]::before { background: var(--ok); }
-.sync[data-s="err"] { color: var(--danger); }
-.sync[data-s="err"]::before { background: var(--danger); }
+.kopf { display: flex; align-items: center; gap: var(--s3); }
+.mark { width: 44px; height: 44px; border-radius: var(--r1); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; font-size: var(--fs-m); flex: none; }
+.kopf .t { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+.kopf .t h1 { font-size: var(--fs-l); }
+.sync { font-size: var(--fs-s); color: var(--danger); }
+.sync:not([data-s="err"]) { display: none; }
+.seite { display: flex; flex-direction: column; gap: var(--s1); }
+.zurueck { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; margin: -8px 0 -4px -6px; padding: 0 var(--s2) 0 0; color: var(--accent); font-weight: 600; text-decoration: none; align-self: flex-start; }
 
-/* Formulare */
-label.f { display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: var(--ink); min-width: 0; }
-input[type="text"], input[type="date"], input[type="number"], input:not([type]), select {
-  font: inherit; font-size: 17px; color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; width: 100%; min-width: 0;
-}
-input.amt-in { text-align: right; }
-select.mini { width: auto; padding: 8px 32px 8px 12px; font-size: 16px; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-@media (max-width: 380px) { .grid2 { grid-template-columns: 1fr; } }
-.check { display: flex; align-items: center; gap: 12px; cursor: pointer; }
-.check input { width: 24px; height: 24px; accent-color: var(--accent); flex: none; margin: 0; }
+/* Leiste unten */
+.leiste { position: fixed; inset: auto 0 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--line); padding: 0 max(4px, env(safe-area-inset-right, 0px)) var(--unten) max(4px, env(safe-area-inset-left, 0px)); }
+.leiste .innen { max-width: 600px; margin: 0 auto; height: var(--leiste); display: grid; grid-template-columns: repeat(5, 1fr); }
+.leiste a, .leiste button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: none; border: 0; padding: 0; color: var(--muted); font-size: var(--fs-nav); font-weight: 600; text-decoration: none; }
+.leiste a[aria-current="page"] { color: var(--accent); }
+.leiste a svg { width: 26px; height: 26px; }
+.leiste .plus { color: var(--accent); }
+.leiste .plus i { width: 40px; height: 40px; border-radius: var(--rund); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+.leiste .plus svg { width: 24px; height: 24px; }
+
+/* Karten und Zeilen */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r2); padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.card-h { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2) var(--s3); flex-wrap: wrap; }
+.rows { display: flex; flex-direction: column; margin-block: calc(var(--s2) * -1); }
+.row { display: flex; align-items: center; gap: var(--s2); border-top: 1px solid var(--line); min-width: 0; }
+.rows > .row:first-child, .rows > :first-child > .row:first-child { border-top: 0; }
+.zeile { flex: 1; min-width: 0; min-height: 60px; padding: var(--s2) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); background: none; border: 0; text-align: left; color: inherit; text-decoration: none; cursor: pointer; }
+.zeile .tx { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+.zeile .tt { font-weight: 600; overflow-wrap: anywhere; }
+.zeile .sub { font-size: var(--fs-s); color: var(--muted); }
+.zeile .sub.danger { color: var(--danger); font-weight: 600; }
+.zeile .r { flex: none; text-align: right; font-weight: 700; }
+.zeile .r .sub { display: block; font-weight: 400; }
+.zeile .pfeil { flex: none; width: 20px; height: 20px; color: var(--muted); margin-left: calc(var(--s2) * -1); }
+.row.done .tt, .row.done .r { color: var(--muted); font-weight: 500; }
+.tag { font-size: var(--fs-s); color: var(--muted); padding: var(--s3) 0 var(--s1); font-weight: 600; display: flex; justify-content: space-between; }
+
+/* Häkchen: großer Kreis, 48 breit zum Treffen */
+.tick { flex: none; width: 44px; min-height: 60px; margin-left: -8px; display: grid; place-items: center; cursor: pointer; }
+.tick input, .check input { appearance: none; -webkit-appearance: none; width: 28px; height: 28px; margin: 0; flex: none; border: 2px solid var(--muted); border-radius: var(--rund); background: var(--surface); display: grid; place-items: center; cursor: pointer; }
+.tick input::after, .check input::after { content: ""; width: 7px; height: 13px; border: solid var(--on-accent); border-width: 0 3px 3px 0; transform: translateY(-2px) rotate(45deg); opacity: 0; }
+.tick input:checked, .check input:checked { background: var(--accent); border-color: var(--accent); }
+.tick input:checked::after, .check input:checked::after { opacity: 1; }
+.check input { border-radius: var(--s2); }
+.check { display: flex; align-items: center; gap: var(--s3); min-height: var(--tipp); cursor: pointer; }
+
+/* Beträge */
+.hero { gap: 0; }
+.hz { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.hz:first-child { border-top: 0; padding-top: 0; }
+.hz .k { font-weight: 600; }
+.hz .z { font-family: var(--font-display); font-weight: 700; font-size: var(--fs-zahl); line-height: 1.15; text-align: right; }
+.hz .z.acc { color: var(--accent); } .hz .z.danger { color: var(--danger); }
+.hz .z.kl { font-size: var(--fs-l); }
+.hz .n { grid-column: 1 / -1; font-size: var(--fs-s); color: var(--muted); }
+.zahl { font-family: var(--font-display); font-weight: 700; font-size: var(--fs-zahl); line-height: 1.15; }
+.kv { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); padding: var(--s1) 0; }
+.kv .k { color: var(--muted); min-width: 0; }
+.kv.total { border-top: 1px solid var(--line); padding-top: var(--s2); margin-top: var(--s1); font-weight: 700; } .kv.total .k { color: var(--ink); }
+.prog { height: 10px; border-radius: var(--rund); background: var(--line); overflow: hidden; }
+.prog > i { display: block; height: 100%; background: var(--accent); border-radius: var(--rund); }
+.prog.over > i { background: var(--danger); }
+.zeile .prog { height: 6px; margin-top: 6px; }
+.hbars { display: flex; flex-direction: column; gap: var(--s3); }
+.hbar { display: grid; grid-template-columns: 1fr auto; gap: var(--s1) var(--s3); font-size: var(--fs-s); }
+.hbar .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar .prog { grid-column: 1 / -1; height: 8px; }
 
 /* Knöpfe */
-button { font: inherit; cursor: pointer; }
-.btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 12px; padding: 11px 16px; font-weight: 500; font-size: 16px; }
-.btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.btn.wide { width: 100%; padding: 15px; font-size: 18px; display: flex; align-items: center; justify-content: center; gap: 10px; }
-.btn.danger-btn { color: var(--danger); border-color: var(--danger); background: transparent; }
-.btn:disabled { opacity: .5; cursor: not-allowed; }
-.link { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; font-size: 16px; display: inline-flex; gap: 6px; align-items: center; text-decoration: none; }
-.chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 14px; color: var(--accent); background: var(--surface); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: var(--tipp); padding: var(--s2) var(--s4); border: 0; border-radius: var(--r1); background: var(--accent-soft); color: var(--accent); font-weight: 600; text-decoration: none; text-align: center; line-height: 1.25; }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.btn.danger-btn { background: var(--danger-soft); color: var(--danger); }
+.btn:active, .chip:active { opacity: .75; }
+.btn:disabled { opacity: .5; }
+.btn.voll { width: 100%; }
+.btn.leise { background: none; }
+.btn-row { display: flex; gap: var(--s2); flex-wrap: wrap; } .btn-row > .btn { flex: 1 1 auto; }
+.link { background: none; border: 0; padding: 0; min-height: 44px; color: var(--accent); font-weight: 600; display: inline-flex; gap: var(--s1); align-items: center; text-decoration: none; align-self: flex-start; }
+.card > .link:last-child { margin-bottom: calc(var(--s2) * -1); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--rund); background: var(--surface); font-size: var(--fs-s); font-weight: 500; color: var(--ink); }
 .chip.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.chip.warn { color: var(--danger); border-color: var(--danger); }
-.btn-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.seg { display: flex; flex-wrap: wrap; gap: var(--s1); padding: var(--s1); background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r1); }
+.seg > * { flex: 1 1 auto; min-height: 44px; padding: var(--s1) var(--s2); display: grid; place-items: center; text-align: center; line-height: 1.2; background: none; border: 0; border-radius: 9px; color: var(--muted); font-weight: 600; text-decoration: none; }
+.seg > :is([aria-pressed="true"], [aria-current="page"]) { background: var(--accent); color: var(--on-accent); }
 
-/* Karten & Listen */
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.card.hl { border-color: var(--accent); }
-.card-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.rows { display: flex; flex-direction: column; }
-.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); min-width: 0; }
-.rows > .row:first-child { border-top: 0; padding-top: 2px; }
-.row .l { min-width: 0; flex: 1; display: flex; gap: 12px; align-items: center; }
-.row .l .tx { min-width: 0; }
-.row .tt { font-weight: 600; overflow-wrap: anywhere; }
-.row .sub { font-size: 14px; color: var(--muted); }
-.row .r { text-align: right; flex: none; }
-.row.done .tt { text-decoration: line-through; color: var(--muted); }
-.row.tap { cursor: pointer; }
-.kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
-.kv .k { color: var(--muted); }
-.kv.total { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; font-weight: 700; }
-.kv.total .k { color: var(--ink); }
-.big { font-family: var(--font-display); font-size: clamp(40px, 12vw, 56px); line-height: 1; color: var(--accent); font-weight: 700; }
-.big small { font-family: var(--font-body); font-size: 16px; color: var(--muted); font-weight: 400; }
-.stats3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.stats3 > div { min-width: 0; }
-.stats3 .n { font-family: var(--font-display); font-size: clamp(17px, 5vw, 26px); font-weight: 700; white-space: nowrap; }
-@media (max-width: 480px) {
-  .stats3 { grid-template-columns: 1fr; gap: 0; }
-  .stats3 > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
-  .stats3 > div:first-child { border-top: 0; }
-  .stats3 .n { font-size: 20px; }
-}
-.prog { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
-.prog > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
-.prog.over > i { background: var(--danger); }
-.split { display: flex; height: 10px; border-radius: 99px; overflow: hidden; gap: 3px; }
-.split i:first-child { background: var(--bar-a); }
-.split i:last-child { background: var(--accent); }
-.budget { display: flex; flex-direction: column; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); }
-.budget:first-of-type { border-top: 0; padding-top: 0; }
-.budget .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.budget .top .name { font-weight: 600; }
-.budget .inp { display: flex; align-items: center; gap: 8px; }
-.budget .inp input { width: 130px; }
-.week { padding: 14px; border-radius: 12px; display: flex; justify-content: space-between; gap: 12px; }
-.week.now { background: var(--accent-soft); }
-.week .wn { font-family: var(--font-display); font-weight: 700; font-size: 18px; }
-.week > div:first-child { flex: 1; }
-.week .wa { font-family: var(--font-display); font-weight: 700; font-size: 20px; white-space: nowrap; }
-.weeks { display: flex; flex-direction: column; gap: 2px; }
-.weeks .week + .week:not(.now) { border-top: 1px solid var(--line); border-radius: 0; }
-.empty { padding: 18px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); text-align: center; }
-.banner { padding: 14px 16px; border-radius: 12px; background: var(--danger-soft); color: var(--ink); font-size: 15px; }
-.banner.info { background: var(--accent-soft); }
-.banner.warn { background: var(--warn-bg); color: var(--warn-ink); display: flex; gap: 10px; align-items: flex-start; }
-.banner.warn svg { flex: none; margin-top: 2px; }
-.eyebrow { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.hero-n { font-family: var(--font-display); font-size: clamp(36px, 11vw, 52px); font-weight: 700; line-height: 1.08; }
-.hero-n.acc { color: var(--accent); }
-.btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.btn-grid .btn { display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; padding: 14px; font-size: 17px; }
-.btn-grid .full { grid-column: 1 / -1; }
-.cb { width: 24px; height: 24px; accent-color: var(--accent); flex: none; margin: 0; }
-.cb-leer { width: 24px; flex: none; }
-.fix-sum { display: flex; flex-direction: column; }
-.fix-sum > div { padding: 12px 0; border-top: 1px solid var(--line); }
-.fix-sum > div:first-child { border-top: 0; padding-top: 0; }
-.fix-sum .n { font-family: var(--font-display); font-size: 30px; font-weight: 700; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chips .chip { font-size: 15px; padding: 8px 12px; color: var(--ink); }
-.pruef { border-color: var(--warn-ink); }
-.pruef .pp { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
-.pruef .pp:first-child { border-top: 0; padding-top: 0; }
-.vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
-.foto-btn { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
-.hbars { display: flex; flex-direction: column; gap: 10px; }
-.hbar { display: grid; grid-template-columns: minmax(0, 7.5em) 1fr auto; gap: 10px; align-items: center; font-size: 15px; }
-.hbar .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hbar .prog { height: 10px; }
-.warn-text { color: var(--warn-ink); }
-.q-status { font-size: 14px; color: var(--muted); }
-.q-status.laeuft::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent; vertical-align: -1px; }
-@media (prefers-reduced-motion: no-preference) { .q-status.laeuft::before { animation: dreh .8s linear infinite; } @keyframes dreh { to { transform: rotate(360deg); } } }
-details.how summary { color: var(--accent); font-weight: 600; cursor: pointer; }
-details.how .kv { font-size: 15px; }
-.foot { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 14px; flex-wrap: wrap; }
-.tag { font-size: 13px; padding: 2px 8px; border-radius: 6px; background: var(--sunk); color: var(--muted); white-space: nowrap; }
-.months { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Aufklappen */
+summary { cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; }
+details.how > summary { min-height: 44px; display: flex; align-items: center; gap: var(--s1); color: var(--accent); font-weight: 600; }
+details.how > summary::after { content: ""; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); margin-left: var(--s1); }
+details.how[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.card > details.how:last-child { margin-bottom: calc(var(--s2) * -1); }
+.card > details.how[open]:last-child { margin-bottom: 0; }
+details.punkt { border-top: 1px solid var(--line); } details.punkt:first-child { border-top: 0; }
+details.punkt > summary { display: flex; align-items: center; }
+details.punkt > summary .pfeil { transition: transform .15s; } details.punkt[open] > summary .pfeil { transform: rotate(90deg); }
+details.punkt .innen { display: flex; flex-direction: column; gap: var(--s3); padding: 0 0 var(--s4); }
 
-/* Blatt (Eingabefenster) */
-.veil { position: fixed; inset: 0; background: rgba(10, 20, 17, .45); z-index: 30; display: flex; align-items: flex-end; justify-content: center; }
-.sheet { background: var(--surface); width: 100%; max-width: 600px; max-height: 92vh; overflow-y: auto; border-radius: 18px 18px 0 0; padding: 20px max(18px, env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 14px; }
-@media (min-width: 640px) { .veil { align-items: center; } .sheet { border-radius: 18px; } }
-.seg { display: flex; gap: 6px; flex-wrap: wrap; }
-.seg button { border: 1px solid var(--line); background: var(--sunk); color: var(--ink); border-radius: 10px; padding: 9px 14px; font-size: 16px; }
-.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 12px 18px; border-radius: 12px; z-index: 40; font-size: 15px; max-width: calc(100% - 32px); }
-@media (prefers-reduced-motion: no-preference) { .sheet { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(16px); opacity: .6; } } }
+/* Hinweise */
+.banner { padding: var(--s3) var(--s4); border-radius: var(--r2); background: var(--danger-soft); display: flex; flex-direction: column; gap: var(--s3); }
+.banner.info { background: var(--accent-soft); } .banner.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.empty { padding: var(--s4); border: 1px dashed var(--line); border-radius: var(--r1); color: var(--muted); text-align: center; }
+.foot { color: var(--muted); font-size: var(--fs-s); text-align: center; }
+details.how > :not(summary) { margin-top: var(--s1); }
+.anzahl { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 var(--s2); border-radius: var(--rund); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-s); font-weight: 700; }
+
+/* Felder */
+.f { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-s); font-weight: 600; min-width: 0; }
+:is(input[type="text"], input[type="date"], input[type="month"], input[type="number"], input:not([type]), select, textarea) { font: inherit; font-size: var(--fs-m); font-weight: 400; color: var(--ink); background-color: var(--sunk); border: 1px solid var(--line); border-radius: var(--r1); min-height: var(--tipp); padding: var(--s2) var(--s3); width: 100%; min-width: 0; }
+input:is([type="date"], [type="month"]) { appearance: none; -webkit-appearance: none; text-align: left; }
+input::-webkit-date-and-time-value { text-align: left; }
+:root select { appearance: none; -webkit-appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237d8b85' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 20px; text-overflow: ellipsis; }
+textarea { resize: vertical; }
+::placeholder { color: var(--muted); opacity: .75; }
+.eurofeld { position: relative; display: block; } .eurofeld::before { content: "€"; position: absolute; left: var(--s3); top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 600; }
+.eurofeld input { padding-left: 34px; }
+.eurofeld.gross::before { font-size: var(--fs-l); left: var(--s4); } .eurofeld.gross input { min-height: 64px; font-family: var(--font-display); font-size: var(--fs-zahl); font-weight: 700; padding-left: 46px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+@media (max-width: 340px) { .grid2 { grid-template-columns: 1fr; } }
+
+/* Fenster von unten */
+.veil { position: fixed; left: 0; right: 0; top: var(--vvt, 0px); height: var(--vvh, 100%); background: rgba(10, 20, 17, .5); z-index: 30; display: flex; align-items: flex-end; justify-content: center; }
+.sheet { position: relative; background: var(--surface); width: 100%; max-width: 600px; max-height: 94%; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r2) var(--r2) 0 0; padding: var(--s4) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: var(--s4); }
+.sheet > h2 { padding: var(--s2) 52px 0 0; }
+.sheet .x { position: absolute; top: var(--s3); right: var(--s3); width: 44px; height: 44px; border-radius: var(--rund); border: 0; background: var(--sunk); display: grid; place-items: center; color: var(--ink); }
+.sheet .oben { padding-right: 56px; }
+.fuss { position: sticky; bottom: 0; background: var(--surface); padding: var(--s2) 0 calc(var(--s4) + var(--unten)); display: flex; flex-direction: column; gap: var(--s2); margin-top: auto; }
+@media (min-width: 640px) { .veil { align-items: center; } .sheet { border-radius: var(--r2); } }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--leiste) + var(--unten) + var(--s3)); width: max-content; max-width: calc(100% - 32px); background: var(--ink); color: var(--bg); padding: var(--s2) var(--s4); min-height: var(--tipp); border-radius: var(--r1); z-index: 40; font-size: var(--fs-s); display: flex; align-items: center; gap: var(--s3); }
+.toast button { background: none; border: 0; min-height: 44px; padding: 0 var(--s1); font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) { .sheet.neu { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(24px); opacity: .5; } } }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header class="head">
-    <div class="mark" id="mark">a.</div>
-    <div class="t"><h2>Unser Haushaltsbuch</h2><p class="muted" id="paar">Gemeinsam</p></div>
+  <header class="kopf" id="kopf">
+    <div class="mark" id="mark" aria-hidden="true">h.</div>
+    <div class="t"><h1>Unser Haushaltsbuch</h1><p class="muted small" id="paar"></p></div>
   </header>
-  <nav class="tabs" id="tabs" aria-label="Bereiche">
-    <a href="#uebersicht">Übersicht</a><a href="#monate">Monate</a><a href="#zahlungen">Zahlungen</a><a href="#fixkosten">Fixkosten</a><a href="#budgets">Budgets</a><a href="#verlauf">Verlauf</a><a href="#einstellungen">Einstellungen</a>
-  </nav>
-  <div class="bar-row">
-    <label class="who" for="von-wahl"><span>Erfasst von</span>
-      <select id="von-wahl" class="mini"><option value="p1">Person 1</option><option value="p2">Person 2</option></select>
-    </label>
-    <span class="sync" id="sync">Lade …</span>
-  </div>
-  <main id="main" style="display:flex;flex-direction:column;gap:18px">
-    <div class="card"><h3>Haushaltsbuch wird geladen …</h3><p class="muted">Hier erscheinen gleich eure Zahlungen, Einnahmen, Budgets und der Monatsplan.</p>
+  <p class="sync" id="sync" role="status">Lade …</p>
+  <main id="main">
+    <div class="card"><h2>Haushaltsbuch wird geladen …</h2>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot"><span>Gespeichert nur auf diesem Gerät · Version 6</span><span id="gespeichert">—</span></footer>
+  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 7 · <span id="gespeichert">—</span></footer>
 </div>
+<nav class="leiste" id="leiste" aria-label="Hauptmenü"><div class="innen">
+  <a href="#uebersicht" data-t="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Übersicht</a>
+  <a href="#zahlungen" data-t="zahlungen fixkosten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/></svg>Zahlungen</a>
+  <button type="button" class="plus" data-a="eintragen"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></i>Eintragen</button>
+  <a href="#budgets" data-t="budgets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 109 9h-9z"/><path d="M16 3.5A9 9 0 0120.5 8H16z"/></svg>Budgets</a>
+  <a href="#mehr" data-t="mehr verlauf monate einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Mehr</a>
+</div></nav>
 <div id="veil" class="veil" hidden></div>
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast" role="status" hidden></div>
 
 <script>
 'use strict';
 /* ───────── Grundwerte ───────── */
-const TABS = ['uebersicht','monate','zahlungen','fixkosten','budgets','verlauf','einstellungen'];
+const TABS = ['uebersicht','monate','zahlungen','fixkosten','budgets','verlauf','einstellungen','mehr'];
 const KATEGORIEN = ['Wohnen','Energie','Versicherung','Mobilität','Kredit','Handy & Internet','Abos','Sonstiges'];
 const RHYTHMUS = { 1: 'monatlich', 2: 'alle 2 Monate', 3: 'alle 3 Monate', 6: 'halbjährlich', 12: 'jährlich' };
 const STD_BEREICHE = [
@@ -249,11 +239,8 @@ const S = {
   einst: null, buchungen: [], fix: [], bereiche: [], zyklen: [],
   geladen: { einst: false, buchungen: false, fix: false, bereiche: false, zyklen: false },
   mitErwartet: true, monat: null, renderOffen: false,
-  sample: null, bildOk: false, bildTypen: 'image/*',
-  schnell: null, offenerBereich: null, importVorschau: null, importFehler: '',
+  pruefAlle: false, importVorschau: null, importFehler: '',
 };
-const schnellLeer = (art = 'ausgabe') => ({ art, betrag: '', titel: '', bereich: 'lebensmittel', bereichManuell: false, quelle: 'konto', datum: null, status: '', laeuft: false });
-S.schnell = schnellLeer();
 
 /* ───────── Helfer ───────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -261,7 +248,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const EUR = new Intl.NumberFormat('de-AT', { style: 'currency', currency: 'EUR' });
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const eur = n => EUR.format(Math.abs(r2(n))).replace('-', '');
-const eurS = n => (r2(n) < 0 ? '− ' : '') + eur(n);
+const eurS = n => (r2(n) < 0 ? '−\u00a0' : '') + eur(n);
 const eurOderStrich = n => (n == null || !isFinite(n)) ? '—' : eurS(n);
 const summe = (arr, f = b => b.betrag) => r2(arr.reduce((s, x) => s + (Number(f(x)) || 0), 0));
 function parseEuro(s) {
@@ -269,10 +256,11 @@ function parseEuro(s) {
   let t = String(s).replace(/[€\s]/g, '').replace('−', '-');
   if (!t) return NaN;
   if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');   // 1.200 sind eintausendzweihundert
   const n = Number(t);
   return isFinite(n) ? r2(n) : NaN;
 }
-const amtIn = n => (n == null || n === '') ? '' : String(r2(n)).replace('.', ',');
+const amtIn = n => (n == null || n === '') ? '' : (Number.isInteger(r2(n)) ? String(r2(n)) : r2(n).toFixed(2)).replace('.', ',');
 function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
 
@@ -501,20 +489,32 @@ function zeigeSync() {
   if (S.verfuegbar) setSync('Auf diesem Gerät gespeichert', 'ok');
 }
 let toastT;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3200); }
+let zurueckListe = null;
+/* Meldung unten. Mit zurueck = [[Pfad, alter Stand oder null]] gibt es 7 Sekunden lang einen Knopf „Rückgängig“ */
+function toast(msg, zurueck) {
+  const t = $('#toast'); t.textContent = msg; zurueckListe = zurueck || null;
+  if (zurueck) t.insertAdjacentHTML('beforeend', '<button type="button" data-a="zurueck">Rückgängig</button>');
+  t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, zurueck ? 7000 : 3200);
+}
+/* So stand die Buchung vorher */
+const vorher = id => [['buchungen/' + id, stripMeta(S.buchungen.find(x => x.id === id))]];
+async function zurueckholen() {
+  const liste = zurueckListe; if (!liste) return; zurueckListe = null;
+  await schreiben(async () => { for (const [p, d] of liste) { if (d) await S.db.doc(p).set(d); else await S.db.doc(p).delete(); } }, 'Zurückgenommen');
+}
 
-async function schreiben(fn, ok) {
+async function schreiben(fn, ok, zurueck) {
   if (!S.db) { toast('Speichern geht in dieser Ansicht nicht.'); return false; }
   if (S.nurLesen) { toast('Speichern ist in diesem Browser nicht möglich.'); return false; }
   setSync('Speichere …', '');
   try {
     await fn();
-    zeigeSync(); if (ok) toast(ok); return true;
+    zeigeSync(); if (ok) toast(ok, zurueck); return true;
   } catch (e) {
     if (e && e.code === 'invalid_argument' && S.kannSchreiben !== true) { S.nurLesen = true; zeigeSync(); render(); toast('Speichern ist in diesem Browser nicht möglich.'); return false; }
     if (e && e.code === 'unavailable') {
       await new Promise(r => setTimeout(r, 400 + Math.random() * 600));
-      try { await fn(); zeigeSync(); if (ok) toast(ok); return true; } catch (e2) { e = e2; }
+      try { await fn(); zeigeSync(); if (ok) toast(ok, zurueck); return true; } catch (e2) { e = e2; }
     }
     setSync('Nicht gespeichert', 'err');
     toast(e && e.code === 'quota_exceeded' ? 'Speicher voll – bitte alte Einträge löschen.' : 'Nicht gespeichert. Bitte nochmal versuchen.');
@@ -536,267 +536,181 @@ function aktuellerTab() { const h = (location.hash || '').slice(1); return TABS.
 function vonWahl() { const v = lsGet('hb_von'); return v === 'p2' ? 'p2' : 'p1'; }
 function name(p) { return einst().namen[p] || ''; }
 
+let letzterTab = null;
 function render() {
   const main = $('#main');
   if (main.contains(document.activeElement) && document.activeElement.matches('input:not([type="checkbox"]),select,textarea')) { S.renderOffen = true; return; }
   S.renderOffen = false;
   const E = einst();
-  $('#paar').textContent = `${E.namen.p1} & ${E.namen.p2}`;
-  $('#mark').textContent = (E.namen.p1[0] || 'a').toLowerCase() + '.';
-  const sel = $('#von-wahl');
-  sel.options[0].textContent = E.namen.p1; sel.options[1].textContent = E.namen.p2; sel.value = vonWahl();
   const tab = aktuellerTab();
-  document.querySelectorAll('#tabs a').forEach(a => { if (a.getAttribute('href') === '#' + tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $('#kopf').hidden = tab !== 'uebersicht';
+  $('#paar').textContent = `${tm(E.zyklus.von)} – ${tm(E.zyklus.bis)} · ${restText(E)}`;
+  $('#mark').textContent = (E.namen.p1[0] || 'a').toLowerCase() + '.';
+  document.querySelectorAll('#leiste a').forEach(a => { if (a.dataset.t.split(' ').includes(tab)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const geladen = Object.values(S.geladen).every(Boolean);
   if (S.verfuegbar === null || (S.verfuegbar && !geladen)) {
-    main.innerHTML = `<div class="card"><h3>Haushaltsbuch wird geladen …</h3><p class="muted">Hier erscheinen gleich eure Zahlungen, Einnahmen, Budgets und der Monatsplan.</p></div>`;
+    main.innerHTML = `<div class="card"><h2>Haushaltsbuch wird geladen …</h2></div>`;
     return;
   }
   const R = rechnen();
-  const kopf = (titel, unter, knopf) => `<div style="display:flex;flex-direction:column;gap:6px"><h1>${titel}</h1><p class="muted">${unter}</p></div>${knopf != null ? knopf : S.nurLesen ? '' : `<button class="btn primary wide" data-a="neu" data-art="ausgabe"><span aria-hidden="true" style="font-size:24px;line-height:1">+</span> Ausgabe</button>`}`;
   let html = '';
-  if (S.verfuegbar === false) html += `<div class="banner"><b>Hier wird nichts gespeichert.</b> Dieser Browser erlaubt der Seite kein Speichern, zum Beispiel im privaten Surfen. Öffne die Seite normal in Safari oder vom Home-Bildschirm.</div>`;
-  else if (!S.einst && !S.buchungen.length && tab !== 'einstellungen') html += `<div class="banner info"><b>Willkommen!</b> Hast du eine Sicherung vom alten Haushaltsbuch? Dann unter <a class="link" href="#einstellungen">Einstellungen → Sicherung einspielen</a>. Sonst dort Namen, Gehaltszyklus und Kontostand eintragen.</div>`;
-  const V = { uebersicht, monate, zahlungen, fixkosten, budgets, verlauf, einstellungen }[tab];
-  html += V(R, kopf);
-  main.innerHTML = html;
+  if (S.verfuegbar === false) html += `<div class="banner"><p><b>Hier wird nichts gespeichert.</b> Dieser Browser erlaubt der Seite kein Speichern, zum Beispiel im privaten Surfen. Öffne die Seite normal in Safari oder vom Home-Bildschirm.</p></div>`;
+  else if (!S.einst && !S.buchungen.length && tab === 'uebersicht') html += `<div class="banner info"><p><b>Willkommen!</b> Trag zuerst Namen, Gehaltszyklus und Kontostand ein. Oder spiel eine Sicherung ein.</p><a class="btn primary" href="#einstellungen">Zu den Einstellungen</a></div>`;
+  // Aufgeklapptes bleibt nach dem Speichern aufgeklappt, solange man auf derselben Seite ist
+  const auf = letzterTab === tab ? new Set([...main.querySelectorAll('details[data-d][open]')].map(d => d.dataset.d)) : new Set();
+  letzterTab = tab;
+  main.innerHTML = html + { uebersicht, monate, zahlungen, fixkosten, budgets, verlauf, einstellungen, mehr }[tab](R);
+  main.querySelectorAll('details[data-d]').forEach(d => { if (auf.has(d.dataset.d)) d.open = true; });
   const neueste = [S.einst?.geaendert, ...S.buchungen.map(b => b.geaendert), ...S.fix.map(b => b.geaendert), ...S.bereiche.map(b => b.geaendert), ...S.zyklen.map(b => b.geaendert)].filter(Boolean).sort().pop();
-  $('#gespeichert').textContent = neueste ? `Gespeichert · ${zeitpunkt(neueste)}` : 'Noch nichts gespeichert';
+  $('#gespeichert').textContent = neueste ? `zuletzt ${zeitpunkt(neueste)}` : 'noch nichts eingetragen';
 }
 
-/* Bausteine */
-function zahlungZeile(b, mitDatum = true) {
-  const sub = b.erledigt ? (b.art === 'einnahme' ? 'Eingegangen' : 'Bezahlt') : (mitDatum ? `${tm(b.datum)} · ${b.art === 'einnahme' ? 'erwartet' : faellig(b.datum)}` : '');
-  const spaet = !b.erledigt && b.art === 'zahlung' && b.datum < heute();
-  return `<div class="row ${b.erledigt ? 'done' : ''}">
-    <div class="l"><input type="checkbox" class="cb" aria-label="${esc(b.titel)} ${b.art === 'einnahme' ? 'eingegangen' : 'bezahlt'}" data-a="erledigt" data-id="${esc(b.id)}" ${b.erledigt ? 'checked' : ''} ${S.nurLesen ? 'disabled' : ''}>
-      <div class="tx tap" data-a="bearbeiten" data-id="${esc(b.id)}" role="button" tabindex="0"><div class="tt">${esc(b.titel)}</div><div class="sub ${spaet ? 'danger' : ''}">${sub}${b.quelle === 'bar' ? ' · bar' : ''}</div></div></div>
-    <div class="r amt"><b>${eur(b.betrag)}</b></div></div>`;
+/* ───────── Bausteine ───────── */
+const icon = (d, k = '') => `<svg ${k ? `class="${k}"` : 'width="22" height="22"'} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const PFEIL = icon('<path d="M9 5l7 7-7 7"/>', 'pfeil');
+const KREUZ = icon('<path d="M6 6l12 12M18 6L6 18"/>');
+function restText(E) {
+  const n = tageZwischen(heute(), E.zyklus.bis) + 1;
+  return n < 1 ? 'zu Ende' : n === 1 ? 'letzter Tag' : `noch ${n} Tage`;
 }
-function budgetListe(R, editierbar) {
-  if (!R.bereiche.length) return '<p class="muted">Noch keine Bereiche.</p>';
-  return R.bereiche.map(b => {
-    const ohneBudget = !b.ausWoche && !(b.budget > 0);
-    const pct = b.budget > 0 ? Math.min(100, b.ausgegeben / b.budget * 100) : 0;
-    const ueber = !ohneBudget && b.frei < 0;
-    const rechts = editierbar
-      ? (b.ausWoche
-          ? `<span class="muted small">aus Wochenbudget</span> <b class="amt">${eur(b.budget)}</b>`
-          : `<span class="inp"><span class="muted small">Budget €</span><input id="bud-${esc(b.id)}" class="amt-in" inputmode="decimal" value="${amtIn(b.budget)}" data-a="budget" data-id="${esc(b.id)}" ${S.nurLesen ? 'disabled' : ''}></span>`)
-      : ohneBudget ? `<span class="amt"><b>${eur(b.ausgegeben)}</b> ausgegeben</span>`
-      : `<span class="amt ${ueber ? 'danger' : ''}"><b>${eurS(b.frei)}</b> ${ueber ? 'drüber' : 'frei'}</span>`;
-    const eintraege = R.aus.filter(x => (x.bereich || 'sonstiges') === b.id).sort((x, y) => y.datum.localeCompare(x.datum));
-    const offen = S.offenerBereich === b.id;
-    return `<div class="budget"><div class="top"><span class="name">${esc(b.name)}</span><span>${rechts}</span></div>
-      ${ohneBudget ? '' : `<div class="prog ${ueber ? 'over' : ''}"><i style="width:${pct.toFixed(1)}%"></i></div>`}
-      <div class="top small muted"><span class="amt">${ohneBudget ? 'kein Budget festgelegt' : `${eur(b.ausgegeben)} ausgegeben`}</span><span class="amt">${ohneBudget ? '' : `von ${eur(b.budget)}`}</span></div>
-      <div class="btn-row" style="justify-content:flex-start;gap:16px">${eintraege.length ? `<button class="link small" data-a="bereich-auf" data-id="${esc(b.id)}" aria-expanded="${offen}">${offen ? '▾ Einträge zuklappen' : `▸ ${eintraege.length} Eintr${eintraege.length === 1 ? 'ag' : 'äge'} ansehen`}</button>` : ''}
-        ${editierbar && !b.ausWoche && !S.nurLesen ? `<button class="link small" data-a="bereich-bearbeiten" data-id="${esc(b.id)}">Umbenennen oder löschen</button>` : ''}</div>
-      ${offen ? `<div class="rows">${eintraege.map(x => `<div class="row tap" data-a="bearbeiten" data-id="${esc(x.id)}" role="button" tabindex="0"><div class="l"><div class="tx"><div class="tt">${esc(x.titel || 'Ausgabe')}</div><div class="sub">${tm(x.datum)}${x.von ? ' · ' + esc(name(x.von)) : ''} · ${x.quelle === 'bar' ? 'bar' : 'Konto'} · antippen zum Ändern</div></div></div><div class="r amt"><b>${eur(x.betrag)}</b></div></div>`).join('')}</div>` : ''}</div>`;
-  }).join('') + (R.ohneBereich ? `<p class="small muted">Dazu ${eur(R.ohneBereich)} in gelöschten Bereichen.</p>` : '');
+const WTAG = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+function tagWort(d) {
+  const n = tageZwischen(d, heute());
+  return n === 0 ? 'heute' : n === 1 ? 'gestern' : `${WTAG[ausIso(d).getDay()]} ${tm(d)}`;
 }
-const UHR = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none"/><path d="M12 7v5l3 2" fill="none"/></svg>';
-function pruefKarte(R) {
-  if (S.nurLesen) return '';
-  const t = heute(), morgen = plusTage(t, 1), E = R.E, punkte = [];
-  R.zah.filter(b => !b.erledigt && b.datum <= morgen).sort((a, b) => a.datum.localeCompare(b.datum)).forEach(b => punkte.push({
-    cls: b.datum < t ? 'danger' : '', text: `<b>${esc(b.titel)}</b> ${eur(b.betrag)} · ${faellig(b.datum)}. Schon bezahlt?`,
-    knoepfe: `<button class="btn" data-a="erledigt-ja" data-id="${esc(b.id)}">✓ Bezahlt</button>` }));
-  R.ein.filter(b => !b.erledigt && b.datum < t).sort((a, b) => a.datum.localeCompare(b.datum)).forEach(b => punkte.push({
-    text: `<b>${esc(b.titel)}</b> ${eur(b.betrag)} · erwartet seit ${tm(b.datum)} · schon auf dem Konto?`,
-    knoepfe: `<button class="btn" data-a="erledigt-ja" data-id="${esc(b.id)}">✓ Eingegangen</button><button class="btn" data-a="bearbeiten" data-id="${esc(b.id)}">Ändern oder löschen</button>` }));
+const seite = (titel, unter, zurueck) => `<div class="seite">${zurueck ? `<a class="zurueck" href="#${zurueck[0]}">${icon('<path d="M15 5l-7 7 7 7"/>')}${zurueck[1]}</a>` : ''}<h1>${titel}</h1>${unter ? `<p class="muted">${unter}</p>` : ''}</div>`;
+const umschalter = (links, tab) => `<nav class="seg" aria-label="Ansicht wählen">${links.map(([h, t]) => `<a href="#${h}" ${h === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
+/* Eine Zeile zum Antippen: links Titel und Nebentext, rechts Betrag */
+const zeile = ({ a, id, href, titel, sub, subCls, rechts, rechtsSub, extra, pfeil }) => {
+  const innen = `<span class="tx"><span class="tt">${titel}</span>${sub ? `<span class="sub ${subCls || ''}">${sub}</span>` : ''}${extra || ''}</span>${rechts ? `<span class="r"><span class="amt">${rechts}</span>${rechtsSub ? `<span class="sub">${rechtsSub}</span>` : ''}</span>` : ''}${pfeil ? PFEIL : ''}`;
+  return href ? `<a class="zeile" href="${href}">${innen}</a>` : `<button type="button" class="zeile" data-a="${a}" data-id="${esc(id || '')}">${innen}</button>`;
+};
+const haken = b => `<label class="tick"><input type="checkbox" aria-label="${esc(b.titel)} ${b.art === 'einnahme' ? 'eingegangen' : 'bezahlt'}" data-a="erledigt" data-id="${esc(b.id)}" ${b.erledigt ? 'checked' : ''} ${S.nurLesen ? 'disabled' : ''}></label>`;
+/* Zahlung oder erwartete Einnahme: Kreis antippen = erledigt, Text antippen = ändern */
+function zahlungZeile(b) {
+  const ein = b.art === 'einnahme', spaet = !b.erledigt && b.datum < heute();
+  let sub = b.erledigt ? `${ein ? 'eingegangen' : 'bezahlt'} · ${tm(b.datum)}` : ein ? (spaet ? `erwartet seit ${tm(b.datum)}` : `erwartet ${tm(b.datum)}`) : `${tm(b.datum)} · ${faellig(b.datum)}`;
+  if (b.quelle === 'bar') sub += ' · bar';
+  if (b.vomVormonat && !b.erledigt) sub += ' · Betrag vom Vormonat, bitte prüfen';
+  return `<div class="row ${b.erledigt ? 'done' : ''}">${haken(b)}${zeile({ a: 'bearbeiten', id: b.id, titel: esc(b.titel), sub, subCls: spaet ? 'danger' : '', rechts: (ein ? '+ ' : '') + eur(b.betrag) })}</div>`;
+}
+/* Eine fertige Buchung (Ausgabe, Einnahme, Abheben) */
+function buchungZeile(b, { mitTag = true } = {}) {
+  const br = bereiche().find(x => x.id === (b.bereich || 'sonstiges'))?.name || 'gelöschter Bereich';
+  const teile = [];
+  if (mitTag) teile.push(tagWort(b.datum));
+  if (b.art === 'umbuchung') teile.push(b.richtung === 'bar-konto' ? 'Bar → Konto' : 'Konto → Bar');
+  else if (b.art === 'ausgabe') { if (b.titel) teile.push(esc(br)); }
+  else teile.push(b.art === 'einnahme' ? (b.erledigt ? 'eingegangen' : 'erwartet') : (b.erledigt ? 'bezahlt' : 'offen'));
+  if (b.quelle === 'bar' && b.art !== 'umbuchung') teile.push('bar');
+  if (b.von === 'p2') teile.push(esc(name('p2')));
+  return `<div class="row">${zeile({ a: 'bearbeiten', id: b.id, titel: esc(b.titel || (b.art === 'ausgabe' ? br : 'Ohne Namen')), sub: teile.join(' · '), rechts: (b.art === 'umbuchung' ? '⇄ ' : b.art === 'einnahme' ? '+ ' : '− ') + eur(b.betrag) })}</div>`;
+}
+const balken = (liste) => { const max = Math.max(...liste.map(x => x.s), 0.01); return `<div class="hbars">${liste.map(x => `<div class="hbar"><span class="nm">${esc(x.name)}</span><b class="amt">${eur(x.s)}</b><div class="prog"><i style="width:${(x.s / max * 100).toFixed(1)}%"></i></div></div>`).join('')}</div>`; };
+
+/* ───────── Was kurz geprüft werden soll ───────── */
+function pruefPunkte(R) {
+  if (S.nurLesen) return [];
+  const t = heute(), E = R.E, punkte = [];
   S.buchungen.filter(istWieAbheben).forEach(b => punkte.push({
-    text: `<b>„${esc(b.titel)}“ ${eur(b.betrag)}</b> (${tm(b.datum)}) steht als Einnahme. War das <b>Geld vom Konto abgehoben</b>? Dann ist es keine Einnahme, und auf dem Konto ist ${eur(b.betrag)} weniger, als die App gerade zeigt.`,
-    knoepfe: `<button class="btn primary" data-a="zu-abheben" data-id="${esc(b.id)}">Ja, war Geld abheben</button><button class="btn" data-a="kein-abheben" data-id="${esc(b.id)}">Nein, echte Einnahme</button>` }));
+    titel: `„${esc(b.titel)}“: abgehoben?`, sub: `${tm(b.datum)} · steht als Einnahme`, betrag: eur(b.betrag),
+    text: `War das <b>Geld vom Konto abgehoben</b>? Dann ist es keine Einnahme, und auf dem Konto ist ${eur(b.betrag)} weniger, als die App gerade zeigt.`,
+    knoepfe: `<button class="btn" data-a="zu-abheben" data-id="${esc(b.id)}">Ja, abgehoben</button><button class="btn" data-a="kein-abheben" data-id="${esc(b.id)}">Nein, Einnahme</button>` }));
   if (R.korrektur != null && Math.abs(R.korrektur) >= 0.01) punkte.push({
-    text: `Beim Kontostand-Abgleich am ${tm(R.abgleichTag)} war <b>${eur(R.korrektur)} ${R.korrektur < 0 ? 'weniger' : 'mehr'}</b> da, als die App gerechnet hat (Rest aus dem letzten Zyklus ${eurS(R.uebertrag)}, echter Start ${eurS(R.start)}). Meist sind das ${R.korrektur < 0 ? 'Ausgaben' : 'Einnahmen'}, die nicht eingetragen wurden. Die Zahlen oben stimmen trotzdem, sie gehen vom echten Kontostand aus.`,
+    titel: 'Unterschied', sub: `beim Abgleich am ${tm(R.abgleichTag)}`, betrag: eur(R.korrektur),
+    text: `Es war ${R.korrektur < 0 ? 'weniger' : 'mehr'} Geld da, als die App gerechnet hat. Meist sind das ${R.korrektur < 0 ? 'Ausgaben' : 'Einnahmen'}, die nicht eingetragen wurden. Dein Kontostand und „übrig“ stimmen trotzdem, sie gehen vom echten Konto aus.`,
     knoepfe: `<button class="btn" data-a="nachtragen">Fehlendes nachtragen</button><button class="btn" data-a="ausbuchen">Passt so – ausbuchen</button>` });
   R.altOffen.forEach(b => punkte.push({
-    text: `<b>${esc(b.titel)}</b> ${eur(b.betrag)} · ${tm(b.datum)} · aus dem letzten Zyklus noch ${b.art === 'zahlung' ? 'offen' : 'erwartet'}. Zählt gerade nirgends mit. Was ist damit?`,
-    knoepfe: `<button class="btn" data-a="alt-erledigt" data-id="${esc(b.id)}">✓ ${b.art === 'zahlung' ? 'Ist bezahlt' : 'Ist eingegangen'}</button><button class="btn" data-a="alt-mitnehmen" data-id="${esc(b.id)}">In diesen Zyklus mitnehmen</button><button class="btn danger-btn" data-a="alt-loeschen-frage" data-id="${esc(b.id)}">Löschen</button>` }));
+    titel: esc(b.titel), sub: `noch ${b.art === 'zahlung' ? 'offen' : 'erwartet'} vom ${tm(b.datum)}`, betrag: eur(b.betrag),
+    text: 'Stammt aus dem letzten Zyklus und zählt gerade nirgends mit. Was ist damit?',
+    knoepfe: `<button class="btn" data-a="alt-erledigt" data-id="${esc(b.id)}">${b.art === 'zahlung' ? 'Ist bezahlt' : 'Ist eingegangen'}</button><button class="btn" data-a="alt-mitnehmen" data-id="${esc(b.id)}">Kommt noch</button><button class="btn danger-btn" data-a="alt-loeschen-frage" data-id="${esc(b.id)}">Löschen</button>` }));
   bereiche().forEach(br => {
     const k = titelSchluessel(br.name); if (br.ausWoche || br.id === 'sonstiges' || !k) return;
     const falsch = S.buchungen.filter(b => b.art === 'ausgabe' && b.bereich !== br.id && titelSchluessel(b.titel) === k);
-    if (falsch.length) punkte.push({ text: `Es gibt den Bereich <b>„${esc(br.name)}“</b>. ${falsch.length} Einträge „${esc(br.name)}“ stehen noch unter einem anderen Bereich.`,
+    if (falsch.length) punkte.push({ titel: `${esc(br.name)} sammeln`, sub: `${falsch.length} ${falsch.length === 1 ? 'Eintrag steht' : 'Einträge stehen'} woanders`,
+      text: `Es gibt den Bereich „${esc(br.name)}“, aber ${falsch.length === 1 ? 'ein Eintrag steht' : `${falsch.length} Einträge stehen`} noch unter einem anderen.`,
       knoepfe: `<button class="btn" data-a="bereich-sammeln" data-id="${esc(br.id)}">Alle nach „${esc(br.name)}“ verschieben</button>` });
   });
   S.zyklen.filter(z => ['einnahmen', 'rechnungen', 'alltag', 'gespart', 'endstand'].every(f => z[f] == null)).forEach(z => punkte.push({
-    text: `Unter Verlauf steht ein abgeschlossener Monat <b>${tm(z.von)} – ${tmj(z.bis)}</b> ganz ohne Zahlen.`,
+    titel: 'Leerer Monat', sub: `${tm(z.von)} – ${tmj(z.bis)} · ohne Zahlen`,
+    text: 'Unter „Monate“ steht ein abgeschlossener Monat ganz ohne Zahlen.',
     knoepfe: `<button class="btn" data-a="zyklus-leer-weg" data-id="${esc(z.id)}">Leeren Eintrag löschen</button>` }));
-  const a = E.abgleich, abgTag = a && a.am ? isoTag(new Date(a.am)) : null, abgAlt = abgTag ? tageZwischen(abgTag, t) : null;
+  const abgAlt = R.abgleichTag ? tageZwischen(R.abgleichTag, t) : null;
   if (abgAlt != null && abgAlt >= 10) punkte.push({
-    text: `Kontostand zuletzt am ${tm(abgTag)} abgeglichen, vor ${abgAlt} Tagen. Kurz mit der Bank-App und der Geldbörse vergleichen, damit „jetzt vorhanden“ stimmt.`,
+    titel: 'Kontostand vergleichen', sub: `zuletzt vor ${abgAlt} Tagen`,
+    text: 'Kurz in die Bank-App und in die Geldbörse schauen, damit „Jetzt da“ stimmt.',
     knoepfe: `<button class="btn" data-a="abgleichen">Jetzt abgleichen</button>` });
-  const sTag = E.letzteSicherung ? isoTag(new Date(E.letzteSicherung)) : null, sAlt = sTag ? tageZwischen(sTag, t) : null;
+  const sAlt = E.letzteSicherung ? tageZwischen(isoTag(new Date(E.letzteSicherung)), t) : null;
   if (sAlt == null || sAlt >= 14) punkte.push({
-    text: sAlt == null ? 'Noch keine Sicherung gemacht. Die Daten liegen nur auf diesem Gerät.' : `Letzte Sicherung vor ${sAlt} Tagen. Die Daten liegen nur auf diesem Gerät.`,
+    titel: 'Sicherung machen', sub: sAlt == null ? 'noch nie gemacht' : `zuletzt vor ${sAlt} Tagen`,
+    text: 'Die Daten liegen nur auf diesem Gerät. Geht es verloren, ist ohne Sicherung alles weg.',
     knoepfe: `<button class="btn" data-a="sicherung">Sicherung herunterladen</button>` });
-  const rest = tageZwischen(t, E.zyklus.bis);
-  if (rest < 0) punkte.push({ cls: 'danger', text: `Der Gehaltszyklus ist am ${tm(E.zyklus.bis)} zu Ende. Jetzt abschließen: Der Rest wird übertragen, Fixkosten und Lohn stehen für den neuen Monat bereit.`, knoepfe: `<button class="btn primary" data-a="abschluss-start">Jetzt abschließen</button>` });
-  else if (rest <= 2) punkte.push({ text: `Der Gehaltszyklus endet am ${tm(E.zyklus.bis)}. Dann hier auf „Jetzt abschließen“ tippen, der Rest wird übertragen.`, knoepfe: `<button class="btn" data-a="abschluss-start">Jetzt abschließen</button>` });
-  if (!punkte.length) return '';
-  return `<div class="card pruef"><div class="card-h"><h2>Bitte kurz prüfen</h2><span class="muted small">${punkte.length} ${punkte.length === 1 ? 'Punkt' : 'Punkte'}</span></div>
-    <div>${punkte.map(p => `<div class="pp"><p class="small ${p.cls || ''}">${p.text}</p>${p.knoepfe ? `<div class="btn-row" style="justify-content:flex-start">${p.knoepfe}</div>` : ''}</div>`).join('')}</div></div>`;
+  return punkte;
 }
-const erwartetHinweis = R => R.einOffen > 0 ? `<div class="banner warn">${UHR}<span><b class="amt">${eur(R.einOffen)}</b> Einnahmen sind noch erwartet. Die Prognose gilt, wenn dieses Geld eingeht.</span></div>` : '';
-function schnellKarte(R) {
+function pruefKarte(R) {
+  const p = pruefPunkte(R); if (!p.length) return '';
+  const viele = p.length > 3 && !S.pruefAlle, zeigen = viele ? p.slice(0, 3) : p;
+  return `<section class="card" id="pruefen"><div class="card-h" style="align-items:center"><h2>Kurz prüfen</h2><span class="anzahl" aria-label="${p.length} Punkte">${p.length}</span></div>
+    <div class="rows">${zeigen.map(x => `<details class="punkt" name="punkt"><summary><span class="zeile"><span class="tx"><span class="tt">${x.titel}</span><span class="sub">${x.sub}</span></span>${x.betrag ? `<span class="r amt">${x.betrag}</span>` : ''}${PFEIL}</span></summary><div class="innen"><p>${x.text}</p><div class="btn-row">${x.knoepfe}</div></div></details>`).join('')}</div>
+    ${viele ? `<button class="link" data-a="pruef-alle">Alle ${p.length} zeigen</button>` : ''}</section>`;
+}
+/* Zyklus zu Ende: das Einzige, was sich oben vordrängt */
+function abschlussHinweis(R) {
   if (S.nurLesen) return '';
-  const bs = bereiche(); const q = S.schnell;
-  const tag = R.lmFrei != null && R.E.wochenbudget > 0 && R.tageRest > 0
-    ? (R.lmFrei > 0 ? `<p class="small muted">Bis ${tm(R.E.zyklus.bis)} noch <b class="amt">${eur(R.lmFrei)}</b> für Einkäufe · etwa <b class="amt">${eur(R.proTag)}</b> pro Tag</p>`
-                    : `<p class="small danger">Das Einkaufsbudget bis ${tm(R.E.zyklus.bis)} ist um <b class="amt">${eur(-R.lmFrei)}</b> überzogen.</p>`) : '';
-  const istEin = q.art === 'einnahme';
-  const info = [...titelInfo(q.art).values()];
-  const chips = info.filter(x => x.n >= 2).sort((a, b) => b.n - a.n || b.zuletzt.localeCompare(a.zuletzt)).slice(0, 8);
-  const datumHinweis = q.datum && q.datum !== heute() ? ` Datum vom Bon: ${tmj(q.datum)}.` : '';
-  const umschalter = `<div class="seg" role="group" aria-label="Was eintragen?"><button type="button" data-a="schnell-art" data-v="ausgabe" aria-pressed="${!istEin}">− Ausgabe</button><button type="button" data-a="schnell-art" data-v="einnahme" aria-pressed="${istEin}">+ Einnahme</button></div>`;
-  if (istEin) return `<form class="card" id="schnell" novalidate><div class="card-h"><h2>Heute schnell eintragen</h2></div>
-    ${umschalter}
-    ${chips.length ? `<div class="chips" aria-label="Häufige Einnahmen">${chips.map(c => `<button type="button" class="chip" data-a="schnellwahl" data-k="${esc(c.key)}">${esc(c.name)}${c.festBetrag != null ? ' · ' + eur(c.festBetrag) : ''}</button>`).join('')}</div>` : ''}
-    <div class="grid2"><label class="f" for="q-betrag">Betrag in €<input id="q-betrag" class="amt-in" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${esc(q.betrag)}"></label>
-      <label class="f" for="q-titel">Woher?<input id="q-titel" type="text" list="q-vorschlaege" placeholder="z. B. Lohn Pizzeria" autocomplete="off" value="${esc(q.titel)}"><datalist id="q-vorschlaege">${info.map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist></label>
-      <label class="f" for="q-quelle">Geht auf<select id="q-quelle"><option value="konto" ${q.quelle !== 'bar' ? 'selected' : ''}>Konto</option><option value="bar" ${q.quelle === 'bar' ? 'selected' : ''}>Bar</option></select></label></div>
-    <p class="small muted">Wird als „heute eingegangen“ gespeichert. Erwartete Einnahmen (z. B. Lohn) trägst du unter „Einnahmen“ ein.</p>
-    <div class="btn-row"><button class="btn primary" type="submit">✓ Einnahme eintragen</button></div></form>`;
-  return `<form class="card" id="schnell" novalidate><div class="card-h"><h2>Heute schnell eintragen</h2><button type="button" class="link" data-a="neu" data-art="ausgabe" aria-label="Ausgabe mit allen Feldern eintragen" style="font-size:26px;line-height:1">+</button></div>
-    ${umschalter}
-    ${tag}
-    ${chips.length ? `<div class="chips" aria-label="Häufige Einträge">${chips.map(c => `<button type="button" class="chip" data-a="schnellwahl" data-k="${esc(c.key)}">${esc(c.name)}${c.festBetrag != null ? ' · ' + eur(c.festBetrag) : ''}</button>`).join('')}</div>` : ''}
-    ${S.bildOk ? `<div><label class="btn foto-btn" for="q-foto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v12H4z" fill="none"/><circle cx="12" cy="13" r="3.5" fill="none"/></svg>${q.laeuft ? 'Wird gelesen …' : 'Kassenbon fotografieren'}</label><input type="file" id="q-foto" class="vh" accept="${esc(S.bildTypen)}" ${q.laeuft ? 'disabled' : ''}></div>` : ''}
-    <div class="grid2"><label class="f" for="q-betrag">Betrag in €<input id="q-betrag" class="amt-in" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${esc(q.betrag)}"></label>
-      <label class="f" for="q-titel">Wofür?<input id="q-titel" type="text" list="q-vorschlaege" placeholder="Einkauf, Benzin …" autocomplete="off" value="${esc(q.titel)}"><datalist id="q-vorschlaege">${info.map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist></label>
-      <label class="f" for="q-bereich">Bereich<select id="q-bereich">${bs.map(b => `<option value="${esc(b.id)}" ${b.id === q.bereich ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="__neu">+ Neuer Bereich …</option></select></label>
-      <label class="f" for="q-quelle">Bezahlt mit<select id="q-quelle"><option value="konto" ${q.quelle !== 'bar' ? 'selected' : ''}>Karte / Konto</option><option value="bar" ${q.quelle === 'bar' ? 'selected' : ''}>Bar</option></select></label></div>
-    ${q.status || datumHinweis ? `<p class="q-status ${q.laeuft ? 'laeuft' : ''}" id="q-status" role="status">${esc(q.status)}${esc(datumHinweis)}</p>` : ''}
-    <div class="btn-row"><button class="btn primary" type="submit" ${q.laeuft ? 'disabled' : ''}>✓ Eintragen</button></div></form>`;
+  const rest = tageZwischen(heute(), R.E.zyklus.bis); if (rest > 2) return '';
+  return `<div class="banner ${rest < 0 ? '' : 'info'}"><p><b>${rest < 0 ? `Der Zyklus ist seit ${tm(R.E.zyklus.bis)} zu Ende.` : rest === 0 ? 'Heute endet der Zyklus.' : `Der Zyklus endet am ${tm(R.E.zyklus.bis)}`}</b> Beim Abschließen wird dein Rest übertragen, Fixkosten und Lohn stehen für den neuen Monat bereit.</p><button class="btn primary" data-a="abschluss-start">Jetzt abschließen</button></div>`;
 }
-function monatsplan(R) {
-  const a = R.zahGesamt, b = R.alltag + R.spar + Math.max(0, R.budgetRest);
-  const ges = a + b; const pa = ges > 0 ? a / ges * 100 : 50;
-  return `<div class="card"><div class="card-h"><h2>Dein Monatsplan</h2><span class="muted small">${tm(R.E.zyklus.von)} – ${tm(R.E.zyklus.bis)}</span></div>
-    <div>
-      <div class="kv"><span class="k">Einnahmen, gesamt</span><span class="amt">${eur(R.einGesamt)}</span></div>
-      <div class="kv"><span class="k">Rechnungen, gesamt</span><span class="amt">− ${eur(R.zahGesamt)}</span></div>
-      <div class="kv"><span class="k">Alltag, ausgegeben</span><span class="amt">− ${eur(R.alltag)}</span></div>
-      <div class="kv"><span class="k">Sparbetrag</span><span class="amt">− ${eur(R.spar)}</span></div>
-      ${R.uebertrag != null ? `<div class="kv"><span class="k">Übertrag vom ${tm(R.uebertragBis)}</span><span class="amt">${eurS(R.uebertrag)}</span></div>
-      ${R.korrektur != null && Math.abs(R.korrektur) >= 0.01 ? `<div class="kv"><span class="k">Korrektur beim Kontostand-Abgleich</span><span class="amt">${eurS(R.korrektur)}</span></div>` : ''}`
-      : `<div class="kv"><span class="k">Geld zu Zyklusbeginn</span><span class="amt">${eurOderStrich(R.start)}</span></div>`}
-      <div class="kv total"><span class="k">Voraussichtlich übrig</span><span class="amt">${eurOderStrich(R.uebrig)}</span></div>
-    </div>
-    ${R.korrektur != null && Math.abs(R.korrektur) >= 0.01 ? `<p class="small muted">Die Korrektur ist der Unterschied zwischen dem Rest laut App und dem echten Kontostand beim Abgleich. Meist sind das Ausgaben oder Einnahmen, die nicht eingetragen wurden.</p>` : ''}
-    ${R.start == null ? `<p class="small danger">„Geld zu Zyklusbeginn“ fehlt, weil noch kein Kontostand eingetragen ist: Einstellungen → Konto &amp; Bargeld → Abgleichen.</p>` : ''}
-    <div class="split" role="img" aria-label="Rechnungen ${Math.round(pa)} Prozent, Alltag und Sparen ${Math.round(100 - pa)} Prozent"><i style="width:${pa.toFixed(1)}%"></i><i style="width:${(100 - pa).toFixed(1)}%"></i></div>
-    <div class="top small muted" style="display:flex;justify-content:space-between"><span>Rechnungen</span><span>Alltag &amp; Sparen</span></div>
-    <details class="how"><summary>So wird gerechnet</summary>
-      <div style="padding-top:8px">
-        <div class="kv"><span class="k">Konto + Bargeld jetzt</span><span class="amt">${eurOderStrich(R.jetzt)}</span></div>
-        <div class="kv"><span class="k">+ noch erwartete Einnahmen</span><span class="amt">${eur(R.einOffen)}</span></div>
-        <div class="kv"><span class="k">− noch offene Zahlungen</span><span class="amt">${eur(R.zahOffen)}</span></div>
-        <div class="kv"><span class="k">− Sparbetrag, noch nicht überwiesen</span><span class="amt">${eur(R.sparOffen)}</span></div>
-        <div class="kv total"><span class="k">= Voraussichtlich übrig</span><span class="amt">${eurOderStrich(R.uebrig)}</span></div>
-        <p class="small muted">Dasselbe Ergebnis wie oben, nur vom heutigen Kontostand aus gerechnet. „Geld zu Zyklusbeginn“ ist der Kontostand, bevor die schon erledigten Buchungen dieses Zyklus liefen.</p>
-      </div></details></div>`;
-}
+const rechenweg = R => `<div class="kv"><span class="k">Jetzt da</span><span class="amt">${eurOderStrich(R.jetzt)}</span></div>
+  <div class="kv"><span class="k">+ kommt noch</span><span class="amt">${eur(R.einOffen)}</span></div>
+  <div class="kv"><span class="k">− offene Zahlungen</span><span class="amt">${eur(R.zahOffen)}</span></div>
+  <div class="kv"><span class="k">− noch zu sparen</span><span class="amt">${eur(R.sparOffen)}</span></div>
+  <div class="kv total"><span class="k">= Übrig</span><span class="amt">${eurOderStrich(R.uebrig)}</span></div>`;
 
-/* ───────── Reiter ───────── */
-function uebersicht(R, kopf) {
-  const E = R.E;
-  const offen = R.zah.filter(b => !b.erledigt).sort((a, b) => a.datum.localeCompare(b.datum));
-  const bezahlt = R.zah.filter(b => b.erledigt).sort((a, b) => b.datum.localeCompare(a.datum));
-  const jm = heute().slice(0, 7);
-  const knoepfe = `<div class="btn-grid"><a class="btn" href="#fixkosten">Fixkosten</a>${S.nurLesen ? '<span></span>' : `<button class="btn primary" data-a="neu" data-art="ausgabe"><span aria-hidden="true" style="font-size:22px;line-height:1">+</span> Ausgabe</button>`}<a class="btn full" href="#monate">Monatsübersicht ansehen</a></div><p class="small muted">${monatName(jm)} ist aktuell · noch ${Math.max(0, tageZwischen(heute(), E.zyklus.bis) + 1)} Tage bis ${tm(E.zyklus.bis)}</p>`;
-  return kopf('Dein Geld. Klar im Blick.', `${tm(E.zyklus.von)} – ${tmj(E.zyklus.bis)}`, knoepfe) + `
-  <div class="card hl">
-    <div><div class="eyebrow">Konto &amp; Bar · jetzt vorhanden</div><div class="hero-n amt">${eurOderStrich(R.jetzt)}</div>
-      ${R.jetzt == null ? `<p class="small">Noch kein Kontostand eingetragen. <a class="link" href="#einstellungen">Einstellungen → Abgleichen</a></p>` : `<p class="small muted amt">${eurS(R.konto)} Konto · ${eurS(R.bar)} bar</p>`}
-      ${R.uebertrag != null ? `<p class="small muted amt">Gestartet mit ${eurS(R.uebertrag)} Rest aus dem letzten Zyklus.${R.korrektur != null && Math.abs(R.korrektur) >= 0.01 ? ` Beim Abgleich ${R.korrektur < 0 ? 'fehlten' : 'waren mehr da:'} ${eur(R.korrektur)}, siehe „Bitte kurz prüfen“.` : ''}</p>` : ''}
-      ${S.nurLesen ? '' : `<div class="btn-row" style="justify-content:flex-start;gap:18px;padding-top:6px"><button class="link small" data-a="umbuchung-neu">⇄ Geld abgehoben</button><button class="link small" data-a="abgleichen">Stimmt nicht? Abgleichen</button></div>`}</div>
-    <div style="border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:6px"><div class="eyebrow">Nach offenen Zahlungen übrig</div>
-      <div class="hero-n acc amt ${R.uebrig != null && R.uebrig < 0 ? 'danger' : ''}">${eurOderStrich(R.uebrig)}</div>
-      ${R.uebrig == null ? '' : `<p class="small muted amt">${eur(R.jetzt)} + ${eur(R.einOffen)} erwartet − ${eur(R.zahOffen)} Zahlungen − ${eur(R.sparOffen)} Sparen</p>
-      <p class="small muted">Im Plan übrig bis ${tm(E.zyklus.bis)}${R.einOffen > 0 ? ' Erwartete Einnahmen sind einbezogen.' : ''} Für Alltag &amp; Puffer sind davon ${eur(R.budgetRest)} eingeplant.</p>`}</div>
-  </div>
+/* ───────── Übersicht ───────── */
+function uebersicht(R) {
+  const E = R.E, bald = plusTage(heute(), 7);
+  const offen = [...R.zah, ...R.ein].filter(b => !b.erledigt).sort((a, b) => a.datum.localeCompare(b.datum));
+  const inWoche = offen.filter(b => b.datum <= bald), naechste = (inWoche.length ? inWoche : offen).slice(0, 5);
+  const zuletzt = S.buchungen.filter(b => b.erledigt && b.art !== 'zahlung').sort((a, b) => String(b.erstellt || b.datum).localeCompare(String(a.erstellt || a.datum))).slice(0, 4);
+  const einkauf = R.lmFrei == null || !(E.wochenbudget > 0) || R.tageRest < 1 ? '' : R.lmFrei > 0
+    ? `<div class="hz"><span class="k">Für Einkäufe</span><b class="z kl amt">${eur(R.proTag)} pro Tag</b><span class="n">noch ${eur(R.lmFrei)} bis ${tm(E.zyklus.bis)}</span></div>`
+    : `<div class="hz"><span class="k">Für Einkäufe</span><b class="z kl danger amt">− ${eur(R.lmFrei)}</b><span class="n">Das Einkaufsbudget ist überzogen.</span></div>`;
+  return `
+  <section class="card hero" aria-label="Kontostand">
+    <div class="hz"><span class="k">Jetzt da</span><b class="z amt">${eurOderStrich(R.jetzt)}</b>
+      <span class="n amt">${R.jetzt == null ? 'Noch kein Kontostand eingetragen' : `Konto ${eurS(R.konto)} · Bar ${eurS(R.bar)}`}</span></div>
+    <div class="hz"><span class="k">Übrig bis ${tm(E.zyklus.bis)}</span><b class="z amt ${R.uebrig != null && R.uebrig < 0 ? 'danger' : 'acc'}">${eurOderStrich(R.uebrig)}</b>
+      <span class="n">nach allen Zahlungen und dem Sparen${R.einOffen > 0 ? `. ${eur(R.einOffen)} davon kommen erst noch` : ''}</span></div>
+    ${einkauf}
+    ${S.nurLesen ? '' : `<div class="btn-row"><button class="btn" data-a="umbuchung-neu">Geld abgehoben</button><button class="btn" data-a="abgleichen">Abgleichen</button></div>`}
+    <details class="how" data-d="hero"><summary>So wird gerechnet</summary><div>${rechenweg(R)}${R.uebertrag != null ? `<p class="small muted" style="padding-top:8px">Gestartet mit ${eurS(R.uebertrag)} Rest aus dem letzten Zyklus.</p>` : ''}</div></details>
+  </section>
+  ${abschlussHinweis(R)}
+  <section class="card"><div class="card-h"><h2>Als Nächstes</h2>${offen.length ? `<span class="muted small amt">${eur(R.zahOffen)} offen</span>` : ''}</div>
+    ${naechste.length ? `<div class="rows">${naechste.map(zahlungZeile).join('')}</div>` : `<p class="muted">${R.zah.length ? 'Alles bezahlt.' : 'Noch keine Zahlungen in diesem Zyklus.'}</p>`}
+    ${offen.length > naechste.length ? `<a class="link" href="#zahlungen">Alle ${offen.length} offenen zeigen</a>` : ''}</section>
   ${pruefKarte(R)}
-  ${erwartetHinweis(R)}
-  ${schnellKarte(R)}
-  <div class="card"><div class="card-h"><h2>Deine nächsten Zahlungen</h2><span class="muted small">${offen.length} offen</span></div>
-    <div class="rows">${offen.length + bezahlt.length ? [...offen, ...bezahlt.slice(0, 2)].map(b => zahlungZeile(b)).join('') : '<p class="muted">Keine Zahlungen in diesem Zyklus. Unter <a class="link" href="#fixkosten">Fixkosten</a> legst du feste Zahlungen einmal an.</p>'}</div>
-    <a class="link" href="#zahlungen">Alle Details →</a></div>
-  <div class="card"><div class="card-h"><h2>Einnahmen</h2><span class="muted small amt">${eur(R.einOffen)} erwartet</span></div>
-    <div class="rows">${R.ein.length ? R.ein.sort((a, b) => a.datum.localeCompare(b.datum)).map(b => `
-      <div class="row tap" data-a="bearbeiten" data-id="${esc(b.id)}" role="button" tabindex="0"><div class="l"><div class="tx"><div class="tt">${esc(b.titel)}</div><div class="sub">${tm(b.datum)} · ${b.quelle === 'bar' ? 'Bar' : 'Konto'}</div></div></div>
-        <div class="r"><div class="amt"><b>${eur(b.betrag)}</b></div><div class="sub ${b.erledigt ? 'ok' : ''}">${b.erledigt ? 'Eingegangen' : 'Noch erwartet'}</div></div></div>
-      ${b.vomVormonat && !b.erledigt ? `<p class="small warn-text" style="padding-bottom:8px">Betrag vom Vormonat. Antippen und mit dem Lohnzettel vergleichen.</p>` : ''}
-      ${b.erledigt ? '' : `<label class="check small" style="padding-bottom:10px"><input type="checkbox" data-a="erledigt" data-id="${esc(b.id)}" ${S.nurLesen ? 'disabled' : ''}><span>${esc(b.titel)} ist eingegangen</span></label>`}`).join('') : '<p class="muted">Noch keine Einnahme eingetragen.</p>'}</div>
-    ${S.nurLesen ? '' : `<div><button class="btn" data-a="neu" data-art="einnahme">+ Einnahme hinzufügen</button></div>`}</div>
-  <div class="card"><div class="card-h"><h2>Deine Alltagsbudgets</h2><span class="muted small amt">${eur(R.alltag)} genutzt</span></div>
-    <div>${budgetListe(R, false)}</div><a class="link" href="#budgets">Budgets anpassen →</a></div>
-  ${monatsplan(R)}`;
+  <section class="card"><h2>Zuletzt eingetragen</h2>
+    ${zuletzt.length ? `<div class="rows">${zuletzt.map(b => buchungZeile(b)).join('')}</div><a class="link" href="#verlauf">Alle Ausgaben zeigen</a>` : '<p class="muted">Noch nichts eingetragen. Tippe unten auf das Plus.</p>'}</section>`;
 }
 
-function monate(R, kopf) {
-  const E = R.E; const t = heute(); const jm = t.slice(0, 7);
-  const set = new Set();
-  let d = ausIso(E.zyklus.von.slice(0, 8) + '01');
-  while (isoTag(d).slice(0, 7) <= E.zyklus.bis.slice(0, 7)) { set.add(isoTag(d).slice(0, 7)); d.setMonth(d.getMonth() + 1); }
-  S.buchungen.forEach(b => b.datum && set.add(b.datum.slice(0, 7)));
-  const liste = [...set].sort();
-  if (!S.monat || !set.has(S.monat)) S.monat = set.has(jm) ? jm : liste[liste.length - 1];
-  const karte = ym => {
-    const bs = S.buchungen.filter(b => b.datum && b.datum.slice(0, 7) === ym);
-    const ein = bs.filter(b => b.art === 'einnahme'), zah = bs.filter(b => b.art === 'zahlung'), aus = bs.filter(b => b.art === 'ausgabe');
-    const erh = summe(ein.filter(b => b.erledigt)), erw = summe(ein.filter(b => !b.erledigt));
-    const bez = summe(zah.filter(b => b.erledigt)), off = summe(zah.filter(b => !b.erledigt)), all = summe(aus);
-    const diff = r2(erh - bez - all);
-    const status = ym === jm ? 'Aktuell' : ym > jm ? 'Geplant' : 'Vergangen';
-    return `<div class="card ${ym === S.monat ? 'hl' : ''}"><div class="card-h"><h2>${monatName(ym)}</h2><span class="chip">${status}</span></div>
-      <p class="small muted">Buchungen nach Datum im Kalendermonat</p>
-      <div><div class="kv"><span class="k">Einnahmen erhalten</span><b class="amt">${eur(erh)}</b></div>
-      ${erw ? `<div class="kv"><span class="k">Einnahmen erwartet</span><span class="amt">${eur(erw)}</span></div>` : ''}
-      <div class="kv"><span class="k">Zahlungen bezahlt</span><span class="amt">${eur(bez)}</span></div>
-      <div class="kv"><span class="k">Alltagsausgaben</span><span class="amt">${eur(all)}</span></div>
-      <div class="kv"><span class="k">Zahlungen noch offen</span><b class="amt ${off ? 'danger' : ''}">${eur(off)}</b></div>
-      <div class="kv total"><span class="k">Differenz der Einträge</span><span class="amt ${diff < 0 ? 'danger' : ''}">${eurS(diff)}</span></div></div>
-      <p class="small muted">${bs.length} erfasste Buchung${bs.length === 1 ? '' : 'en'} · Einnahmen erhalten minus bezahlte Zahlungen und Alltagsausgaben.</p>
-      ${ym === S.monat ? '<p class="small muted">Die Einträge stehen unten.</p>' : `<div><button class="btn" data-a="monat" data-m="${ym}">Einträge ansehen</button></div>`}</div>`;
-  };
-  const eintr = S.buchungen.filter(b => b.datum && b.datum.slice(0, 7) === S.monat).sort((a, b) => a.datum.localeCompare(b.datum));
-  const artText = { einnahme: 'Einnahme', zahlung: 'Zahlung', ausgabe: 'Alltag', umbuchung: 'Konto ↔ Bar' };
-  const statusText = b => b.art === 'umbuchung' ? (b.richtung === 'bar-konto' ? 'Bar → Konto' : 'Konto → Bar') : b.art === 'einnahme' ? (b.erledigt ? 'Erhalten' : 'Erwartet') : b.art === 'zahlung' ? (b.erledigt ? 'Bezahlt' : 'Offen') : (bereiche().find(x => x.id === b.bereich)?.name || 'Alltag');
-  return kopf('Eure Monate im Überblick.', `Abgeschlossene Monate und aktuelle Buchungen · Gehaltszeitraum ${tmj(E.zyklus.von)} – ${tmj(E.zyklus.bis)}`) + `
-  <div class="card"><div class="card-h"><h3>Aktueller Stand · ${tm(t)}</h3><span class="muted small">${esc(E.namen.p1)} &amp; ${esc(E.namen.p2)}</span></div>
-    <div class="stats3"><div><div class="muted small">Konto jetzt</div><div class="n amt">${eurOderStrich(R.konto)}</div></div>
-    <div><div class="muted small">Bargeld jetzt</div><div class="n amt">${eurOderStrich(R.bar)}</div></div>
-    <div><div class="muted small">Zusammen</div><div class="n amt">${eurOderStrich(R.jetzt)}</div></div></div>
-    ${E.abgleich ? `<p class="small muted">Zuletzt abgeglichen ${zeitpunkt(E.abgleich.am)}, seither mit allen erledigten Buchungen fortgerechnet.</p>` : `<p class="small">Noch kein Kontostand. <a class="link" href="#einstellungen">Einstellungen → Abgleichen</a></p>`}</div>
-  <div class="months">${liste.map(ym => `<button class="chip ${ym === S.monat ? 'on' : ''}" data-a="monat" data-m="${ym}">${monatName(ym)}${ym === jm ? ' · Aktuell' : ''}</button>`).join('')}</div>
-  ${S.nurLesen ? '' : `<div><button class="btn" data-a="neu-zyklus">Abgeschlossenen Monat hinzufügen</button></div>`}
-  ${liste.map(karte).join('')}
-  <p class="small muted">Die laufenden Buchungen sind nach Datum zusammengefasst. Kontostand-Abgleiche sind in der Differenz nicht enthalten.</p>
-  <div class="card"><div class="card-h"><h2>Einträge · ${monatName(S.monat)}</h2></div>
-    <div class="rows">${eintr.length ? eintr.map(b => `<div class="row tap" data-a="bearbeiten" data-id="${esc(b.id)}" role="button" tabindex="0"><div class="l"><div class="tx"><div class="tt">${esc(b.titel)}</div><div class="sub">${tm(b.datum)} · ${artText[b.art]}${b.von ? ' · ' + esc(name(b.von)) : ''}</div></div></div>
-      <div class="r"><div class="amt"><b>${b.art === 'umbuchung' ? '⇄ ' : b.art === 'einnahme' ? '+ ' : '− '}${eur(b.betrag)}</b></div><div class="sub">${esc(statusText(b))}</div></div></div>`).join('') : '<p class="muted">Keine Einträge in diesem Monat.</p>'}</div></div>`;
-}
-
-function zahlungen(R, kopf) {
-  const offen = R.zah.filter(b => !b.erledigt).sort((a, b) => a.datum.localeCompare(b.datum));
-  const bez = R.zah.filter(b => b.erledigt).sort((a, b) => a.datum.localeCompare(b.datum));
-  const spaet = offen.filter(b => b.datum < heute());
+/* ───────── Zahlungen und Fixkosten ───────── */
+const ZF = [['zahlungen', 'Zahlungen'], ['fixkosten', 'Fixkosten']];
+function zahlungen(R) {
+  const nachDatum = (a, b) => a.datum.localeCompare(b.datum);
+  const offen = R.zah.filter(b => !b.erledigt).sort(nachDatum), bez = R.zah.filter(b => b.erledigt).sort(nachDatum), ein = [...R.ein].sort(nachDatum);
   const ausserhalb = S.buchungen.filter(b => b.art === 'zahlung' && !b.erledigt && b.datum > R.E.zyklus.bis).length;
-  return kopf('Eure Zahlungen.', `Rechnungen und Einnahmen im Zyklus ${tmj(R.E.zyklus.von)} – ${tmj(R.E.zyklus.bis)}.`) + `
-  ${S.nurLesen ? '' : `<div class="btn-row" style="justify-content:flex-start"><button class="btn" data-a="neu" data-art="zahlung">+ Zahlung</button><button class="btn" data-a="neu" data-art="einnahme">+ Einnahme</button></div>`}
-  ${spaet.length ? `<div class="banner"><b>${spaet.length} Zahlung${spaet.length === 1 ? ' ist' : 'en sind'} überfällig</b> (${eur(summe(spaet))}). Wenn schon bezahlt: Häkchen setzen.</div>` : ''}
-  <div class="card"><div class="card-h"><h2>Offen</h2><b class="amt danger">${eur(R.zahOffen)}</b></div>
-    <div class="rows">${offen.length ? offen.map(b => zahlungZeile(b)).join('') : '<p class="muted">Alles bezahlt.</p>'}</div></div>
-  <div class="card"><div class="card-h"><h2>Bezahlt</h2><b class="amt">${eur(R.zahBezahlt)}</b></div>
-    <div class="rows">${bez.length ? bez.map(b => zahlungZeile(b)).join('') : '<p class="muted">Noch nichts bezahlt.</p>'}</div></div>
-  <div class="card"><div class="card-h"><h2>Einnahmen</h2><b class="amt">${eur(R.einGesamt)}</b></div>
-    <div class="rows">${R.ein.length ? R.ein.sort((a, b) => a.datum.localeCompare(b.datum)).map(b => zahlungZeile(b)).join('') : '<p class="muted">Noch keine Einnahme.</p>'}</div></div>
-  ${ausserhalb ? `<p class="small muted">${ausserhalb} offene Zahlung${ausserhalb === 1 ? ' liegt' : 'en liegen'} nach dem ${tmj(R.E.zyklus.bis)} und zählt erst im nächsten Zyklus.</p>` : ''}`;
+  return seite('Zahlungen', `${tm(R.E.zyklus.von)} – ${tmj(R.E.zyklus.bis)}`) + umschalter(ZF, 'zahlungen') + `
+  <section class="card"><div class="card-h"><h2>Offen</h2><b class="zahl amt">${eur(R.zahOffen)}</b></div>
+    ${offen.length ? `<div class="rows">${offen.map(zahlungZeile).join('')}</div>` : '<p class="muted">Alles bezahlt.</p>'}
+    ${S.nurLesen ? '' : `<button class="btn" data-a="neu" data-art="zahlung">Zahlung hinzufügen</button>`}
+    ${bez.length ? `<details class="how" data-d="bezahlt"><summary>${bez.length} bezahlt · ${eur(R.zahBezahlt)}</summary><div class="rows">${bez.map(zahlungZeile).join('')}</div></details>` : ''}</section>
+  <section class="card"><div class="card-h"><h2>Einnahmen</h2><b class="zahl amt">${eur(R.einGesamt)}</b></div>
+    ${ein.length ? `<div class="rows">${ein.map(zahlungZeile).join('')}</div>` : '<p class="muted">Noch keine Einnahme.</p>'}
+    ${S.nurLesen ? '' : `<button class="btn" data-a="neu" data-art="einnahme">Einnahme hinzufügen</button>`}</section>
+  ${ausserhalb ? `<p class="small muted">${ausserhalb} offene Zahlung${ausserhalb === 1 ? ' liegt' : 'en liegen'} nach dem ${tmj(R.E.zyklus.bis)} und zähl${ausserhalb === 1 ? 't' : 'en'} erst im nächsten Zyklus.</p>` : ''}`;
 }
-
-function fixkosten(R, kopf) {
+function fixkosten(R) {
   const E = R.E;
   const liste = [...S.fix].sort((a, b) => (Number(a.tag) || 0) - (Number(b.tag) || 0) || String(a.titel).localeCompare(String(b.titel)));
   const staende = liste.map(f => ({ f, st: fixStand(f, E) }));
@@ -804,143 +718,148 @@ function fixkosten(R, kopf) {
   const fehlend = staende.flatMap(x => x.st.fehlend.map(d => ({ f: x.f, d })));
   const bezahlt = summe(angelegt.filter(b => b.erledigt));
   const gesamt = r2(summe(angelegt) + summe(fehlend, x => x.f.betrag));
-  const offen = r2(gesamt - bezahlt);
   const aktiv = S.fix.filter(f => f.aktiv !== false);
-  const proKat = KATEGORIEN.map(k => ({ k, s: summe(aktiv.filter(f => (f.kategorie || 'Sonstiges') === k), f => (Number(f.betrag) || 0) / (Number(f.rhythmus) || 1)) })).filter(x => x.s > 0);
-  const details = S.nurLesen ? '' : f => `<button class="link small" data-a="fix-bearbeiten" data-id="${esc(f.id)}">▸ Details bearbeiten</button>`;
-  const zeile = (f, b, d) => {
-    let hinweis, cls = '';
-    if (b) { hinweis = b.erledigt ? 'Bezahlt' : `${tm(b.datum)} · ${faellig(b.datum)}`; if (!b.erledigt && b.datum < heute()) cls = 'danger'; }
-    else if (d) { hinweis = `${tm(d)} · noch nicht übernommen`; cls = 'danger'; }
-    else hinweis = f.aktiv === false ? 'pausiert' : `diesmal nicht fällig · ${RHYTHMUS[f.rhythmus] || 'monatlich'}`;
-    return `<div class="row ${b && b.erledigt ? 'done' : ''}"><div class="l">
-      ${b ? `<input type="checkbox" class="cb" aria-label="${esc(f.titel)} bezahlt" data-a="erledigt" data-id="${esc(b.id)}" ${b.erledigt ? 'checked' : ''} ${S.nurLesen ? 'disabled' : ''}>` : '<span class="cb-leer" aria-hidden="true"></span>'}
-      <div class="tx"><div class="tt">${esc(f.titel)}</div><div class="sub ${cls}">${hinweis}</div>${details ? details(f) : ''}</div></div>
-      <div class="r amt"><b>${eur(b ? b.betrag : f.betrag)}</b>${Number(f.rhythmus) > 1 ? `<div class="sub">${RHYTHMUS[f.rhythmus]}</div>` : ''}</div></div>`;
+  const proKat = KATEGORIEN.map(k => ({ name: k, s: summe(aktiv.filter(f => (f.kategorie || 'Sonstiges') === k), f => (Number(f.betrag) || 0) / (Number(f.rhythmus) || 1)) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s);
+  const fixZeile = (f, b, d) => {
+    let sub, cls = '';
+    if (b) { sub = b.erledigt ? `bezahlt · am ${Number(f.tag) || 1}.` : `${tm(b.datum)} · ${faellig(b.datum)}`; if (!b.erledigt && b.datum < heute()) cls = 'danger'; }
+    else if (d) { sub = `${tm(d)} · noch nicht übernommen`; cls = 'danger'; }
+    else sub = f.aktiv === false ? 'pausiert' : 'diesmal nicht fällig';
+    if (Number(f.rhythmus) > 1) sub += ` · ${RHYTHMUS[f.rhythmus]}`;
+    return `<div class="row ${b && b.erledigt ? 'done' : ''}">${b ? haken(b) : ''}${zeile({ a: 'fix-bearbeiten', id: f.id, titel: esc(f.titel), sub, subCls: cls, rechts: eur(b ? b.betrag : f.betrag), pfeil: true })}</div>`;
   };
-  const zeilen = staende.map(({ f, st }) => {
-    const teile = st.linked.map(b => zeile(f, b));
-    st.fehlend.forEach(d => teile.push(zeile(f, null, d)));
-    if (!teile.length) teile.push(zeile(f, null, null));
-    return teile.join('');
-  });
-  const neuKnopf = S.nurLesen ? '' : `<button class="btn primary wide" data-a="fix-neu"><span aria-hidden="true" style="font-size:24px;line-height:1">+</span> Fixkosten hinzufügen</button>`;
-  return kopf('Eure Fixkosten im Blick.', `Regelmäßige Zahlungen für ${tm(E.zyklus.von)} – ${tmj(E.zyklus.bis)}`, neuKnopf) + `
-  <div class="card"><div class="fix-sum">
-    <div><div class="muted">Fixkosten in diesem Haushaltsmonat</div><div class="n amt">${eur(gesamt)}</div></div>
-    <div><div class="muted">Davon noch offen</div><div class="n amt ${offen > 0 ? 'danger' : ''}">${eur(offen)}</div></div>
-    <div><div class="muted">Bereits bezahlt</div><div class="n amt">${eur(bezahlt)}</div></div></div>
-    ${R.einGesamt > 0 && gesamt > 0 ? `<p class="small muted">Das sind ${Math.round(gesamt / R.einGesamt * 100)} % eurer Einnahmen in diesem Zyklus (${eur(R.einGesamt)}).</p>` : ''}
-    ${proKat.length ? `<details class="how"><summary>Nach Art aufgeteilt (pro Monat)</summary><div style="padding-top:8px">${proKat.map(x => `<div class="kv"><span class="k">${esc(x.k)}</span><span class="amt">${eur(x.s)}</span></div>`).join('')}</div></details>` : ''}
-  </div>
-  ${fehlend.length && !S.nurLesen ? `<div class="banner info"><b>${fehlend.length} Fixkosten ${fehlend.length === 1 ? 'fehlt' : 'fehlen'} noch bei den Zahlungen</b> (${eur(summe(fehlend, x => x.f.betrag))}). <div style="padding-top:10px"><button class="btn primary" data-a="fix-uebernehmen">Jetzt übernehmen</button></div></div>` : ''}
-  <div class="card"><div class="card-h"><h2>Eure monatlichen Fixkosten</h2><span class="muted small">${S.fix.length} Posten</span></div>
-    <p class="small muted">Hier stehen eure regelmäßigen Kosten. Offene Beträge sind im Monatsplan berücksichtigt. Beim Abschluss des Zyklus werden sie für den nächsten Zyklus wieder übernommen.</p>
-    <div class="rows">${zeilen.length ? zeilen.join('') : '<div class="empty">Noch keine Fixkosten. Leg zum Beispiel Miete, Strom, Versicherung oder Kredit einmal an, mit Betrag und Tag im Monat.</div>'}</div>
-    ${S.nurLesen ? '' : `<div><button class="btn" data-a="fix-neu">+ Fixkosten hinzufügen</button></div>`}</div>`;
+  const zeilen = staende.map(({ f, st }) => { const t = [...st.linked.map(b => fixZeile(f, b)), ...st.fehlend.map(d => fixZeile(f, null, d))]; return t.length ? t.join('') : fixZeile(f, null, null); });
+  return seite('Fixkosten', 'Kommen jeden Zyklus von selbst wieder') + umschalter(ZF, 'fixkosten') + `
+  ${fehlend.length && !S.nurLesen ? `<div class="banner info"><p><b>${fehlend.length} Fixkosten ${fehlend.length === 1 ? 'fehlt' : 'fehlen'} noch bei den Zahlungen</b> (${eur(summe(fehlend, x => x.f.betrag))}).</p><button class="btn primary" data-a="fix-uebernehmen">Jetzt übernehmen</button></div>` : ''}
+  <section class="card"><div class="card-h"><h2>Gesamt</h2><b class="zahl amt">${eur(gesamt)}</b></div>
+    ${gesamt > 0 ? `<div class="prog" role="img" aria-label="${Math.round(bezahlt / gesamt * 100)} Prozent bezahlt"><i style="width:${(bezahlt / gesamt * 100).toFixed(1)}%"></i></div><p class="small muted">${eur(bezahlt)} bezahlt · ${eur(r2(gesamt - bezahlt))} offen${R.einGesamt > 0 ? ` · ${Math.round(gesamt / R.einGesamt * 100)} % eurer Einnahmen` : ''}</p>` : ''}
+    ${zeilen.length ? `<div class="rows">${zeilen.join('')}</div>` : '<div class="empty">Noch keine Fixkosten. Leg Miete, Strom, Versicherung oder Kredit einmal an, mit Betrag und Tag im Monat.</div>'}
+    ${S.nurLesen ? '' : `<button class="btn" data-a="fix-neu">Fixkosten hinzufügen</button>`}
+    ${proKat.length ? `<details class="how" data-d="art"><summary>Nach Art, pro Monat</summary>${balken(proKat)}</details>` : ''}</section>`;
 }
 
-function budgets(R, kopf) {
-  const E = R.E;
-  const lm = R.bereiche.find(b => b.ausWoche);
+/* ───────── Budgets ───────── */
+function monatsplan(R) {
+  return `<section class="card"><h2>Monatsplan</h2><div>
+      <div class="kv"><span class="k">Einnahmen</span><span class="amt">${eur(R.einGesamt)}</span></div>
+      <div class="kv"><span class="k">Zahlungen</span><span class="amt">− ${eur(R.zahGesamt)}</span></div>
+      <div class="kv"><span class="k">Alltag, bisher</span><span class="amt">− ${eur(R.alltag)}</span></div>
+      <div class="kv"><span class="k">Sparen</span><span class="amt">− ${eur(R.spar)}</span></div>
+      ${R.uebertrag != null ? `<div class="kv"><span class="k">Rest vom letzten Zyklus</span><span class="amt">${eurS(R.uebertrag)}</span></div>
+      ${R.korrektur != null && Math.abs(R.korrektur) >= 0.01 ? `<div class="kv"><span class="k">Unterschied beim Abgleich</span><span class="amt">${eurS(R.korrektur)}</span></div>` : ''}`
+      : `<div class="kv"><span class="k">Geld zu Zyklusbeginn</span><span class="amt">${eurOderStrich(R.start)}</span></div>`}
+      <div class="kv total"><span class="k">Übrig bis ${tm(R.E.zyklus.bis)}</span><span class="amt">${eurOderStrich(R.uebrig)}</span></div>
+    </div>${R.start == null ? `<p class="small danger">Es fehlt noch der Kontostand: auf „Übersicht“ → „Abgleichen“.</p>` : ''}</section>`;
+}
+function budgets(R) {
+  const E = R.E, lm = R.bereiche.find(b => b.ausWoche);
+  const andere = R.bereiche.filter(b => !b.ausWoche), benutzt = andere.filter(b => b.ausgegeben > 0 || b.budget > 0).sort((a, b) => b.ausgegeben - a.ausgegeben), leer = andere.filter(b => !benutzt.includes(b));
+  const prog = b => { const ueber = b.frei < 0; return `<div class="prog ${ueber ? 'over' : ''}"><i style="width:${Math.min(100, b.ausgegeben / b.budget * 100).toFixed(1)}%"></i></div>`; };
+  const bereichZeile = b => `<div class="row">${zeile({ a: 'bereich-bearbeiten', id: b.id, titel: esc(b.name), sub: b.budget > 0 ? (b.frei < 0 ? `${eur(b.frei)} drüber` : `noch ${eur(b.frei)} von ${eur(b.budget)}`) : '', subCls: b.frei < 0 && b.budget > 0 ? 'danger' : '', rechts: eur(b.ausgegeben), extra: b.budget > 0 ? prog(b) : '', pfeil: true })}</div>`;
   const basis = S.mitErwartet ? R.uebrig : R.uebrigOhne;
-  let deckung = '';
-  if (basis == null) deckung = '<p class="small danger">Ob das Budget gedeckt ist, sehe ich erst mit einem Kontostand: Einstellungen → Konto &amp; Bargeld → Abgleichen.</p>';
-  else if (R.puffer >= 0) deckung = `<p class="small">${S.mitErwartet ? 'Das Wochenziel ist mit den erwarteten Eingängen gedeckt.' : 'Das Wochenziel ist mit dem Geld gedeckt, das schon da ist.'} Danach bleiben <b class="amt">${eur(R.puffer)}</b> als zusätzlicher Puffer.</p>`;
-  else deckung = `<p class="small danger">${S.mitErwartet ? 'Auch mit den erwarteten Eingängen' : 'Mit dem Geld, das schon da ist,'} fehlen <b class="amt">${eur(-R.puffer)}</b> für alle Budgets.</p>`;
-  return kopf('Platz für euren Alltag.', 'Eure Budgets und euer Sparbetrag.') + `
-  ${erwartetHinweis(R)}
-  <div class="card"><h2>Euer Einkaufsbudget pro Woche</h2>
-    <div><button class="chip ${S.mitErwartet ? 'on' : ''}" data-a="erwartet">${S.mitErwartet ? 'Mit erwarteten Einnahmen' : 'Nur Geld, das schon da ist'}</button></div>
-    <div class="big amt">${eur(E.wochenbudget)}<small> / Woche</small></div>
-    <div class="small" style="display:flex;flex-direction:column;gap:6px">
-      ${lm && R.tageRest > 0 ? (R.lmFrei > 0 ? `<p><b>Bis ${tm(E.zyklus.bis)} noch ${eur(R.lmFrei)} für Einkäufe, etwa ${eur(R.proTag)} pro Tag.</b></p>` : `<p class="danger"><b>Das Einkaufsbudget ist um ${eur(-R.lmFrei)} überzogen.</b></p>`) : ''}
-      ${lm && R.lmFrei > 0 && R.proTag < R.normalProTag - 0.5 ? `<p class="muted">Normal wären ${eur(R.normalProTag)} pro Tag. Weil in den Wochen davor mehr ausgegeben wurde, bleibt jetzt weniger.</p>` : ''}
-      ${lm ? `<p class="muted">${eur(lm.budget)} eingeplant bis ${tm(E.zyklus.bis)} für ${esc(lm.name)}. Offene Zahlungen und der Sparbetrag sind berücksichtigt.</p>` : ''}
-      ${deckung}
-      ${S.mitErwartet && R.einOffen > 0 ? `<p class="muted">${eur(R.einOffen)} sind noch erwartet. Dieses Geld ist erst nach dem Eingang verfügbar.</p>` : ''}
-    </div>
-    <details class="how"><summary>So wird gerechnet</summary><div style="padding-top:8px">
-      <div class="kv"><span class="k">${S.mitErwartet ? 'Voraussichtlich übrig' : 'Jetzt da − offene Zahlungen − Sparen'}</span><span class="amt">${eurOderStrich(basis)}</span></div>
-      ${R.bereiche.map(b => `<div class="kv"><span class="k">− ${esc(b.name)}, noch frei</span><span class="amt">${eur(Math.max(0, b.frei))}</span></div>`).join('')}
-      <div class="kv total"><span class="k">= Puffer</span><span class="amt">${eurOderStrich(R.puffer)}</span></div>
-      <p class="small muted">Das Wochenbudget gilt für 7 Tage. Kürzere Wochen am Anfang und Ende des Zyklus bekommen ihren Anteil: Tage ÷ 7 × Wochenbudget. Für die restlichen Tage wird geteilt, was im Zyklus noch frei ist: ${lm ? `${eur(Math.max(0, R.lmFrei))} ÷ ${R.tageRest} Tage = ${eur(R.proTag)} pro Tag` : ''}.</p></div></details>
-    <label class="f" for="wochenbudget">Einkaufsbudget pro Woche (€)<input id="wochenbudget" class="amt-in" inputmode="decimal" value="${amtIn(E.wochenbudget)}" ${S.nurLesen ? 'disabled' : ''}></label>
-    ${S.nurLesen ? '' : `<div class="btn-row"><button class="btn primary" data-a="wochenbudget">Wochenbudget speichern</button></div>`}
-    <div class="weeks">${R.wochen.filter(x => !x.vorbei || x.ausgegeben).map(x => `<div class="week ${x.jetzt ? 'now' : ''}"><div style="min-width:0"><div class="wn">${x.jetzt ? 'Diese Woche' : 'Woche ' + x.nr}</div>
-      <div class="small muted">${tm(x.von)} – ${tm(x.bis)} · ${x.vorbei ? 'vorbei' : `noch ${x.nochTage} Tag${x.nochTage === 1 ? '' : 'e'}`}</div>
-      <div class="small muted amt">${x.vorbei ? `${eur(x.ausgegeben)} von ${eur(x.betrag)} ausgegeben` : x.jetzt ? `${eur(x.ausgegeben)} ausgegeben · noch frei:` : 'noch frei:'}</div>${x.jetzt && R.proTag > 0 ? `<div class="small amt">etwa ${eur(R.proTag)} pro Tag</div>` : ''}</div>
-      <div class="wa amt ${(x.vorbei ? x.rest : 0) < 0 ? 'danger' : ''}">${x.vorbei ? eurS(x.rest) : eur(x.nochFrei)}</div></div>`).join('')}</div>
-    <p class="small muted">Neue Einkäufe, Einnahmen und Zahlungen ändern euren Wochenplan sofort.</p></div>
-  ${schnellKarte(R)}
-  <div class="card"><div class="card-h"><h2>Deine Alltagsbudgets</h2><span class="muted small amt">${eur(R.alltag)} genutzt</span></div>
-    <div>${budgetListe(R, true)}</div>
-    ${S.nurLesen ? '' : `<div><button class="btn" data-a="bereich-neu">+ Bereich hinzufügen</button></div>`}</div>
-  <div class="card"><div class="card-h"><h2>Zum Sparen einplanen</h2></div>
-    <label class="f" for="sparbetrag">Pro Gehaltszyklus (€)<input id="sparbetrag" class="amt-in" inputmode="decimal" value="${amtIn(E.sparbetrag)}" data-a="sparbetrag" ${S.nurLesen ? 'disabled' : ''}></label>
-    <p class="small muted">Dieser Betrag ist im Monatsplan fest reserviert.</p>
-    <label class="check"><input type="checkbox" id="spar-ueberwiesen" data-a="spar-ueberwiesen" ${E.sparUeberwiesen ? 'checked' : ''} ${S.nurLesen ? 'disabled' : ''}><span>Bereits auf das Sparkonto überwiesen</span></label>
-    <div class="kv"><span class="k">Gespart, bisher</span><b class="amt">${eur(E.gespartVorher + (E.sparUeberwiesen ? E.sparbetrag : 0))}${E.sparziel ? ` / ${eur(E.sparziel)}` : ''}</b></div>
-    ${E.sparziel > 0 ? `<div class="prog" role="img" aria-label="Sparziel zu ${Math.round(Math.min(100, (E.gespartVorher + (E.sparUeberwiesen ? E.sparbetrag : 0)) / E.sparziel * 100))} Prozent erreicht"><i style="width:${Math.min(100, (E.gespartVorher + (E.sparUeberwiesen ? E.sparbetrag : 0)) / E.sparziel * 100).toFixed(1)}%"></i></div>` : ''}
-    ${E.sparziel ? '' : '<p class="small muted">Ein Sparziel kannst du unter Einstellungen eintragen.</p>'}</div>
-  ${monatsplan(R)}`;
+  const gespart = E.gespartVorher + (E.sparUeberwiesen ? E.sparbetrag : 0);
+  const woche = x => `<div class="kv"><span class="k">${x.jetzt ? '<b style="color:var(--ink)">Diese Woche</b>' : `${tm(x.von)} – ${tm(x.bis)}`}<br><span class="small">${x.vorbei ? `${eur(x.ausgegeben)} von ${eur(x.betrag)} ausgegeben` : x.jetzt ? `bis ${tm(x.bis)}, schon ${eur(x.ausgegeben)} ausgegeben` : 'geplant'}</span></span><b class="amt ${x.vorbei && x.rest < 0 ? 'danger' : ''}">${x.vorbei ? eurS(x.rest) : eur(x.nochFrei)}</b></div>`;
+  return seite('Budgets', `${tm(E.zyklus.von)} – ${tmj(E.zyklus.bis)} · ${restText(E)}`) + `
+  ${lm ? `<section class="card"><div class="card-h"><h2>Einkaufen</h2><b class="zahl amt ${lm.frei < 0 ? 'danger' : ''}">${lm.frei < 0 ? '− ' : ''}${eur(lm.frei)}</b></div>
+    ${lm.budget > 0 ? prog(lm) : ''}
+    <p class="${lm.frei < 0 ? 'danger' : ''}">${lm.frei < 0 ? 'Das Budget ist überzogen.' : R.tageRest > 0 ? `noch frei von ${eur(lm.budget)}, das sind <b class="amt">${eur(R.proTag)}</b> pro Tag` : 'übrig geblieben'}</p>
+    ${lm.frei > 0 && R.tageRest > 0 && R.proTag < R.normalProTag - 0.5 ? `<p class="small muted">Geplant waren ${eur(R.normalProTag)} pro Tag. Bisher wurde mehr ausgegeben, darum ist es jetzt weniger.</p>` : ''}
+    <button class="btn" data-a="bereich-bearbeiten" data-id="${esc(lm.id)}">Einträge und Budget</button>
+    <details class="how" data-d="wochen"><summary>Woche für Woche</summary><div>${R.wochen.map(woche).join('')}</div></details></section>` : ''}
+  <section class="card"><div class="card-h"><h2>Andere Bereiche</h2><b class="amt">${eur(summe(andere, b => b.ausgegeben))}</b></div>
+    ${benutzt.length ? `<div class="rows">${benutzt.map(bereichZeile).join('')}</div>` : '<p class="muted">In diesem Zyklus noch nichts ausgegeben.</p>'}
+    ${R.ohneBereich ? `<p class="small muted">Dazu ${eur(R.ohneBereich)} in gelöschten Bereichen.</p>` : ''}
+    ${S.nurLesen ? '' : `<button class="btn" data-a="bereich-neu">Bereich hinzufügen</button>`}
+    ${leer.length ? `<details class="how" data-d="leer"><summary>${leer.length} ohne Ausgaben</summary><div class="rows">${leer.map(bereichZeile).join('')}</div></details>` : ''}</section>
+  <section class="card"><div class="card-h"><h2>Sparen</h2><b class="amt">${eur(gespart)} gespart</b></div>
+    ${E.sparziel > 0 ? `<div class="prog" role="img" aria-label="Sparziel zu ${Math.round(Math.min(100, gespart / E.sparziel * 100))} Prozent erreicht"><i style="width:${Math.min(100, gespart / E.sparziel * 100).toFixed(1)}%"></i></div><p class="small muted">Sparziel ${eur(E.sparziel)}</p>` : ''}
+    <label class="f" for="sparbetrag">In diesem Zyklus zur Seite legen<span class="eurofeld"><input id="sparbetrag" inputmode="decimal" value="${amtIn(E.sparbetrag)}" data-a="sparbetrag" ${S.nurLesen ? 'disabled' : ''}></span></label>
+    <label class="check"><input type="checkbox" id="spar-ueberwiesen" data-a="spar-ueberwiesen" ${E.sparUeberwiesen ? 'checked' : ''} ${S.nurLesen ? 'disabled' : ''}><span>Schon aufs Sparkonto überwiesen</span></label></section>
+  ${monatsplan(R)}
+  <section class="card"><h2>Reicht es?</h2>
+    ${basis == null ? '<p class="muted">Das sehe ich erst mit einem Kontostand: auf „Übersicht“ → „Abgleichen“.</p>' : R.puffer >= 0 ? `<p>Ja. Wenn alle Budgets aufgebraucht sind, bleiben noch <b class="amt">${eur(R.puffer)}</b>.</p>` : `<p class="danger">Nein. Für alle Budgets fehlen <b class="amt">${eur(R.puffer)}</b>.</p>`}
+    ${R.einOffen > 0 ? `<div class="seg" role="group" aria-label="Womit rechnen?"><button type="button" data-a="erwartet" data-v="1" aria-pressed="${S.mitErwartet}">Mit Geld, das noch kommt</button><button type="button" data-a="erwartet" data-v="" aria-pressed="${!S.mitErwartet}">Nur was da ist</button></div>` : ''}</section>`;
 }
 
-function verlauf(R, kopf) {
+/* ───────── Mehr: alles, was man seltener braucht ───────── */
+function mehr(R) {
+  const E = R.E;
+  const punkt = (d, o) => `<div class="row"><span class="muted" style="display:grid;width:32px">${icon(d)}</span>${zeile({ pfeil: true, ...o })}</div>`;
+  return seite('Mehr') + `
+  <section class="card"><h2>Nachsehen</h2><div class="rows">
+    ${punkt('<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>', { href: '#verlauf', titel: 'Ausgaben', sub: 'Wohin das Geld geht' })}
+    ${punkt('<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>', { href: '#monate', titel: 'Monate', sub: 'Jeder Monat mit allen Einträgen' })}</div></section>
+  ${S.nurLesen ? '' : `<section class="card"><h2>Geld</h2><div class="rows">
+    ${punkt('<path d="M7 7h13l-3-3M17 17H4l3 3"/>', { a: 'umbuchung-neu', titel: 'Abgehoben oder eingezahlt', sub: 'Vom Konto in die Geldbörse' })}
+    ${punkt('<path d="M4 9h16M4 15h16"/>', { a: 'abgleichen', titel: 'Kontostand abgleichen', sub: R.abgleichTag ? `zuletzt ${tagWort(R.abgleichTag)}` : 'noch nie' })}
+    ${punkt('<path d="M5 12l5 5L20 7"/>', { a: 'abschluss-start', titel: 'Zyklus abschließen', sub: `endet am ${tmj(E.zyklus.bis)}` })}</div></section>
+  <section class="card"><h2>Sicherung</h2><div class="rows">
+    ${punkt('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', { a: 'sicherung', titel: 'Sicherung herunterladen', sub: E.letzteSicherung ? `zuletzt ${tagWort(isoTag(new Date(E.letzteSicherung)))}` : 'noch nie gemacht' })}
+    ${punkt('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/>', { a: 'tabelle', titel: 'Tabelle für Excel' })}</div></section>`}
+  <section class="card"><h2>Einstellungen</h2>
+    <div class="f">Wer trägt an diesem Handy ein?${seg('von-wahl', [['p1', esc(E.namen.p1)], ['p2', esc(E.namen.p2)]], vonWahl())}</div>
+    <div class="rows">${punkt('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>', { href: '#einstellungen', titel: 'Namen, Zyklus, Sparziel', sub: 'und Sicherung einspielen' })}</div></section>`;
+}
+function verlauf(R) {
   const tage = {};
   [...R.aus].sort((a, b) => b.datum.localeCompare(a.datum) || String(b.erstellt).localeCompare(String(a.erstellt))).forEach(b => { (tage[b.datum] = tage[b.datum] || []).push(b); });
-  const bnamen = Object.fromEntries(bereiche().map(b => [b.id, b.name]));
-  const zyk = [...S.zyklen].sort((a, b) => String(b.von).localeCompare(String(a.von)));
-  const balken = (liste) => { const max = Math.max(...liste.map(x => x.s), 0.01); return `<div class="hbars">${liste.map(x => `<div class="hbar"><span class="nm" title="${esc(x.name)}">${esc(x.name)}</span><div class="prog"><i style="width:${(x.s / max * 100).toFixed(1)}%"></i></div><b class="amt">${eur(x.s)}</b></div>`).join('')}</div>`; };
-  const personen = ['p1', 'p2'].map(p => { const a = R.aus.filter(b => (b.von || 'p1') === p); return { name: `${name(p)} · ${a.length}×`, s: summe(a) }; });
+  const personen = ['p1', 'p2'].map(p => ({ name: name(p), s: summe(R.aus.filter(b => (b.von || 'p1') === p)) })).filter(x => x.s > 0);
   const proBereich = R.bereiche.filter(b => b.ausgegeben > 0).map(b => ({ name: b.name, s: b.ausgegeben })).sort((a, b) => b.s - a.s);
   const orte = {}; R.aus.filter(b => (b.titel || '').trim()).forEach(b => { const k = titelSchluessel(b.titel); (orte[k] = orte[k] || { name: ANZEIGE[k] || b.titel.trim(), s: 0, n: 0 }); orte[k].s += Number(b.betrag) || 0; orte[k].n++; });
-  const topOrte = Object.values(orte).sort((a, b) => b.s - a.s).slice(0, 5).map(o => ({ name: `${o.name} · ${o.n}×`, s: r2(o.s) }));
-  return kopf('Euer Ausgabenverlauf.', 'Alle Alltagsausgaben in diesem Gehaltszyklus.') + `
-  ${R.aus.length ? `<div class="card"><h2>Wer gibt wofür aus?</h2>
-    <div><h3 style="padding-bottom:8px">Nach Person</h3>${balken(personen)}</div>
-    ${proBereich.length ? `<div><h3 style="padding-bottom:8px">Nach Bereich</h3>${balken(proBereich)}</div>` : ''}
-    ${topOrte.length ? `<div><h3 style="padding-bottom:8px">Wo am meisten</h3>${balken(topOrte)}</div>` : ''}</div>` : ''}
-  <div class="card"><div class="card-h"><h2>Ausgaben in diesem Zyklus</h2><b class="amt">${eur(R.alltag)}</b></div>
-    ${Object.keys(tage).length ? Object.entries(tage).map(([d, bs]) => `<div><div class="small muted" style="padding-top:6px">${tmj(d)} · ${eur(summe(bs))}</div><div class="rows">${bs.map(b => `
-      <div class="row tap" data-a="bearbeiten" data-id="${esc(b.id)}" role="button" tabindex="0"><div class="l"><div class="tx"><div class="tt">${esc(b.titel || bnamen[b.bereich] || 'Ausgabe')}</div><div class="sub">${esc(bnamen[b.bereich] || 'gelöschter Bereich')}${b.von ? ' · ' + esc(name(b.von)) : ''} · ${b.quelle === 'bar' ? 'bar' : 'Konto'}</div></div></div>
-      <div class="r amt"><b>${eur(b.betrag)}</b></div></div>`).join('')}</div></div>`).join('') : '<p class="muted">Noch keine Ausgaben eingetragen.</p>'}</div>
-  <div class="card"><div class="card-h"><h2>Abgeschlossene Monate</h2></div>
-    ${zyk.length ? `<div class="rows">${zyk.map(z => `<div class="row tap" data-a="zyklus-bearbeiten" data-id="${esc(z.id)}" role="button" tabindex="0"><div class="l"><div class="tx"><div class="tt">${tm(z.von)} – ${tmj(z.bis)}</div>
-      <div class="sub amt">Einnahmen ${eur(z.einnahmen)} · Rechnungen ${eur(z.rechnungen)} · Alltag ${eur(z.alltag)}${z.gespart ? ' · gespart ' + eur(z.gespart) : ''}</div>${z.notiz ? `<div class="sub">${esc(z.notiz)}</div>` : ''}</div></div>
-      <div class="r"><div class="sub">Endstand</div><b class="amt">${eurOderStrich(z.endstand)}</b></div></div>`).join('')}</div>` : '<p class="muted">Noch keine abgeschlossenen Monate.</p>'}</div>`;
+  const topOrte = Object.values(orte).sort((a, b) => b.s - a.s).slice(0, 5).map(o => ({ name: o.n > 1 ? `${o.name} (${o.n}×)` : o.name, s: r2(o.s) }));
+  return seite('Ausgaben', `Alltag, ${tm(R.E.zyklus.von)} – ${tmj(R.E.zyklus.bis)}`, ['mehr', 'Mehr']) + `
+  <section class="card"><div class="card-h"><h2>Ausgegeben</h2><b class="zahl amt">${eur(R.alltag)}</b></div>
+    ${proBereich.length ? balken(proBereich) : '<p class="muted">Noch keine Ausgaben eingetragen.</p>'}
+    ${topOrte.length ? `<details class="how" data-d="orte"><summary>Wo am meisten</summary>${balken(topOrte)}</details>` : ''}
+    ${personen.length > 1 ? `<details class="how" data-d="wer"><summary>Wer wie viel</summary>${balken(personen)}</details>` : ''}</section>
+  ${Object.keys(tage).length ? `<section class="card"><h2>Tag für Tag</h2><div>${Object.entries(tage).map(([d, bs]) => `<div class="tag"><span>${tagWort(d)}</span><span class="amt">${eur(summe(bs))}</span></div><div class="rows" style="margin:0">${bs.map(b => buchungZeile(b, { mitTag: false })).join('')}</div>`).join('')}</div></section>` : ''}`;
 }
-
-function einstellungen(R, kopf) {
+function monate(R) {
+  const E = R.E; const jm = heute().slice(0, 7);
+  const set = new Set();
+  let d = ausIso(E.zyklus.von.slice(0, 8) + '01');
+  while (isoTag(d).slice(0, 7) <= E.zyklus.bis.slice(0, 7)) { set.add(isoTag(d).slice(0, 7)); d.setMonth(d.getMonth() + 1); }
+  S.buchungen.forEach(b => b.datum && set.add(b.datum.slice(0, 7)));
+  const liste = [...set].sort().reverse();
+  if (!S.monat || !set.has(S.monat)) S.monat = set.has(jm) ? jm : liste[0];
+  const bs = S.buchungen.filter(b => b.datum && b.datum.slice(0, 7) === S.monat).sort((a, b) => b.datum.localeCompare(a.datum));
+  const art = (a, e) => summe(bs.filter(b => b.art === a && (e == null || !!b.erledigt === e)));
+  const erh = art('einnahme', true), erw = art('einnahme', false), bez = art('zahlung', true), off = art('zahlung', false), all = art('ausgabe');
+  const diff = r2(erh - bez - all);
+  const zyk = [...S.zyklen].sort((a, b) => String(b.von).localeCompare(String(a.von)));
+  return seite('Monate', 'Kalendermonat, nach Datum der Einträge', ['mehr', 'Mehr']) + `
+  <div class="chips" role="group" aria-label="Monat wählen">${liste.map(ym => `<button class="chip ${ym === S.monat ? 'on' : ''}" aria-pressed="${ym === S.monat}" data-a="monat" data-m="${ym}">${monatName(ym)}</button>`).join('')}</div>
+  <section class="card"><h2>${monatName(S.monat)}</h2><div>
+      <div class="kv"><span class="k">Einnahmen</span><span class="amt">${eur(erh)}</span></div>
+      <div class="kv"><span class="k">Zahlungen</span><span class="amt">− ${eur(bez)}</span></div>
+      <div class="kv"><span class="k">Alltag</span><span class="amt">− ${eur(all)}</span></div>
+      <div class="kv total"><span class="k">Unterschied</span><span class="amt ${diff < 0 ? 'danger' : ''}">${eurS(diff)}</span></div></div>
+    ${erw || off ? `<p class="small muted">Noch nicht dabei: ${[off ? `${eur(off)} offene Zahlungen` : '', erw ? `${eur(erw)} erwartete Einnahmen` : ''].filter(Boolean).join(' und ')}.</p>` : ''}</section>
+  <section class="card"><div class="card-h"><h2>Einträge</h2><span class="muted small">${bs.length}</span></div>
+    ${bs.length ? `<div class="rows">${bs.map(b => buchungZeile(b)).join('')}</div>` : '<p class="muted">Keine Einträge in diesem Monat.</p>'}</section>
+  <section class="card"><h2>Abgeschlossene Zyklen</h2>
+    ${zyk.length ? `<div class="rows">${zyk.map(z => `<div class="row">${zeile({ a: 'zyklus-bearbeiten', id: z.id, titel: `${tm(z.von)} – ${tmj(z.bis)}`, sub: `Einnahmen ${eurOderStrich(z.einnahmen)} · Zahlungen ${eurOderStrich(z.rechnungen)} · Alltag ${eurOderStrich(z.alltag)}`, rechts: eurOderStrich(z.endstand), rechtsSub: 'Rest', pfeil: true })}</div>`).join('')}</div>` : '<p class="muted">Noch keine.</p>'}
+    ${S.nurLesen ? '' : `<button class="btn" data-a="neu-zyklus">Früheren Monat nachtragen</button>`}</section>`;
+}
+function einstellungen(R) {
   const E = R.E; const dis = S.nurLesen ? 'disabled' : '';
-  return kopf('Eure Einstellungen.', 'Namen, Gehaltszyklus, Kontostand und Sicherung.') + `
-  <form class="card" id="form-haushalt"><h2>Euer Haushalt</h2>
+  const v = S.importVorschau;
+  return seite('Einstellungen', '', ['mehr', 'Mehr']) + `
+  <form class="card" id="form-haushalt"><h2>Haushalt</h2>
     <div class="grid2"><label class="f" for="e-p1">Dein Name<input id="e-p1" type="text" value="${esc(E.namen.p1)}" ${dis}></label>
       <label class="f" for="e-p2">Name deiner Frau<input id="e-p2" type="text" value="${esc(E.namen.p2)}" ${dis}></label>
       <label class="f" for="e-von">Zyklus beginnt<input id="e-von" type="date" value="${E.zyklus.von}" ${dis}></label>
-      <label class="f" for="e-bis">Zyklus endet<input id="e-bis" type="date" value="${E.zyklus.bis}" ${dis}></label>
-      <label class="f" for="e-ziel">Sparziel (€)<input id="e-ziel" class="amt-in" inputmode="decimal" value="${amtIn(E.sparziel)}" ${dis}></label>
-      <label class="f" for="e-vorher">Schon gespart, vor diesem Zyklus (€)<input id="e-vorher" class="amt-in" inputmode="decimal" value="${amtIn(E.gespartVorher)}" ${dis}></label></div>
-    ${S.nurLesen ? '' : '<div class="btn-row"><button class="btn primary" type="submit">Speichern</button></div>'}</form>
-  <div class="card"><div class="card-h"><h2>Konto &amp; Bargeld</h2>${S.nurLesen ? '' : '<button class="btn" data-a="abgleichen">Abgleichen</button>'}</div>
-    <div><div class="kv"><span class="k">Konto jetzt</span><span class="amt">${eurOderStrich(R.konto)}</span></div>
-    <div class="kv"><span class="k">Bargeld jetzt</span><span class="amt">${eurOderStrich(R.bar)}</span></div>
-    <div class="kv total"><span class="k">Zusammen</span><span class="amt">${eurOderStrich(R.jetzt)}</span></div></div>
-    <p class="small muted">${E.abgleich ? `Letzter Abgleich ${zeitpunkt(E.abgleich.am)}: Konto ${eur(E.abgleich.konto)}, Bargeld ${eur(E.abgleich.bar)}. Alles, was ihr danach als bezahlt, eingegangen oder ausgegeben eintragt, rechnet die Seite dazu. Schau ab und zu auf die Bank-App und gleich hier ab.` : 'Trag einmal ein, was gerade auf dem Konto und in der Geldbörse ist. Ab dann rechnet die Seite mit.'}</p></div>
-  <div class="card"><h2>Zyklus abschließen</h2>
-    <p class="small muted">Am Ende des Gehaltszyklus: speichert die Zahlen dieses Zyklus unter „Verlauf“ und stellt den nächsten Zyklus ein (${tmj(plusTage(E.zyklus.bis, 1))} – ${tmj(naechstesEnde(E))}). Die Buchungen bleiben erhalten. Eure Fixkosten werden für den neuen Zyklus als Zahlungen übernommen, Einnahmen mit „Kommt jeden Monat“ als erwartet (Betrag bitte prüfen).</p>
-    ${S.nurLesen ? '' : `<div id="abschluss-box"><button class="btn" data-a="abschluss-start">Zyklus abschließen …</button></div>`}</div>
-  <div class="card"><h2>Sicherung</h2>
-    <p class="small muted">Eure Daten liegen <b>nur auf diesem Gerät</b>. Lade ab und zu eine Sicherung herunter, zum Beispiel einmal im Monat beim Zyklus-Abschluss. Geht das Handy verloren, ist sonst alles weg.</p>
-    <div class="btn-row" style="justify-content:flex-start"><button class="btn primary" data-a="sicherung">Sicherung herunterladen</button><button class="btn" data-a="tabelle">Als Tabelle für Excel</button></div>
-    ${E.letzteSicherung ? `<p class="small muted">Letzte Sicherung: ${zeitpunkt(E.letzteSicherung)}</p>` : '<p class="small warn-text">Noch keine Sicherung heruntergeladen.</p>'}
-    <h3 style="padding-top:6px">Sicherung einspielen</h3>
-    <p class="small muted">Holt alle Daten aus einer Sicherungs-Datei auf dieses Gerät, zum Beispiel vom alten Haushaltsbuch. <b>Ersetzt</b> alles, was jetzt hier steht.</p>
-    ${S.importVorschau ? `<div class="banner ${S.importVorschau.leer ? '' : 'info'}"><b>In der Datei:</b> ${S.importVorschau.text}${S.importVorschau.leer ? '<br><b>Diese Sicherung ist leer.</b> Das ist wahrscheinlich die falsche Datei, zum Beispiel eine Sicherung, die in dieser neuen App gemacht wurde, bevor die Daten drin waren. Bitte „Abbrechen“.' : ''}<div class="btn-row" style="justify-content:flex-start;padding-top:10px"><button class="btn primary" data-a="import-ja">Jetzt einspielen</button><button class="btn" data-a="import-nein">Abbrechen</button></div></div>`
-      : `<div><label class="btn foto-btn" for="import-datei">Datei auswählen …</label><input type="file" id="import-datei" class="vh" accept=".json,application/json,text/plain"></div>
-        <label class="f" for="import-text" style="padding-top:6px">Oder den Sicherungs-Text hier einfügen (lange tippen → Einsetzen)<textarea id="import-text" rows="4" style="font:inherit;font-size:15px;color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%;resize:vertical" placeholder="{ &quot;einstellungen&quot;: … }"></textarea></label>
-        <div><button class="btn" data-a="import-text">Text prüfen</button></div>`}
-    ${S.importFehler ? `<p class="small danger">${esc(S.importFehler)}</p>` : ''}</div>`;
+      <label class="f" for="e-bis">Zyklus endet<input id="e-bis" type="date" value="${E.zyklus.bis}" ${dis}></label></div>
+    <label class="f" for="e-ziel">Sparziel, insgesamt<span class="eurofeld"><input id="e-ziel" inputmode="decimal" value="${amtIn(E.sparziel)}" ${dis}></span></label>
+    <label class="f" for="e-vorher">Schon gespart, vor diesem Zyklus<span class="eurofeld"><input id="e-vorher" inputmode="decimal" value="${amtIn(E.gespartVorher)}" ${dis}></span></label>
+    ${S.nurLesen ? '' : '<button class="btn primary" type="submit">Speichern</button>'}</form>
+  ${R.jetzt == null && !S.nurLesen ? `<section class="card"><h2>Kontostand</h2><p class="muted">Trag einmal ein, was gerade auf dem Konto und in der Geldbörse ist. Ab dann rechnet die App mit.</p><button class="btn" data-a="abgleichen">Kontostand eintragen</button></section>` : ''}
+  <section class="card"><h2>Sicherung einspielen</h2>
+    ${v ? `<div class="banner ${v.leer ? '' : 'info'}"><p><b>In der Datei:</b> ${v.text}${v.leer ? '<br><b>Diese Sicherung ist leer.</b> Wahrscheinlich ist es die falsche Datei. Bitte „Abbrechen“.' : ''}</p><div class="btn-row"><button class="btn ${v.leer ? '' : 'primary'}" data-a="import-ja">Jetzt einspielen</button><button class="btn" data-a="import-nein">Abbrechen</button></div></div>`
+      : `<p class="muted">Holt alles aus einer Sicherungs-Datei. <b>Ersetzt</b>, was jetzt in der App steht.</p>
+        <label class="btn" for="import-datei">Datei auswählen</label><input type="file" id="import-datei" class="vh" accept=".json,application/json,text/plain">
+        <details class="how" data-d="import"><summary>Oder als Text einfügen</summary><label class="f" for="import-text">Lange tippen, dann „Einsetzen“<textarea id="import-text" rows="4"></textarea></label><button class="btn voll" style="margin-top:12px" data-a="import-text">Text prüfen</button></details>`}
+    ${S.importFehler ? `<p class="danger">${esc(S.importFehler)}</p>` : ''}</section>`;
 }
 function naechstesEnde(E) {
   const von = ausIso(plusTage(E.zyklus.bis, 1));
@@ -951,104 +870,170 @@ function naechstesEnde(E) {
   return isoTag(d);
 }
 
-/* ───────── Eingabefenster ───────── */
-function oeffne(html, onSubmit) {
+/* ───────── Eingabefenster ─────────
+   Kommt von unten, Kreuz oben rechts schließt, der grüne Knopf bleibt immer sichtbar. */
+let vorherFokus = null, fensterGeaendert = false, zurueckZu = null;
+function oeffne(titel, html, onSubmit) {
   const v = $('#veil');
-  v.innerHTML = `<form class="sheet" id="sheet" novalidate>${html}<p class="small danger" id="f-fehler" hidden></p></form>`;
-  v.hidden = false;
+  const neu = v.hidden; if (neu) vorherFokus = document.activeElement;
+  fensterGeaendert = false; zurueckZu = null;
+  v.innerHTML = `<form class="sheet ${neu ? 'neu' : ''}" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t" novalidate><h2 id="sheet-t" tabindex="-1">${titel}</h2><button type="button" class="x" data-a="schliessen" aria-label="Schließen">${KREUZ}</button>${html}</form>`;
+  v.hidden = false; document.documentElement.classList.add('offen');
   const form = $('#sheet');
+  form.addEventListener('input', () => { fensterGeaendert = true; });
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
-    const fehler = $('#f-fehler'); fehler.hidden = true;
+    const fehler = $('#f-fehler'); if (fehler) fehler.hidden = true;
     const btn = form.querySelector('button[type="submit"]'); if (btn) btn.disabled = true;
     const msg = await onSubmit(form);
     if (btn) btn.disabled = false;
-    if (msg) { fehler.textContent = msg; fehler.hidden = false; }
+    if (msg && fehler) { fehler.textContent = msg; fehler.hidden = false; }
   });
-  setTimeout(() => { const f = form.querySelector('input:not([type="checkbox"]):not([type="date"])'); if (f && matchMedia('(pointer:fine)').matches) f.focus(); }, 30);
+  const feld = matchMedia('(pointer:fine)').matches && form.querySelector('input[inputmode="decimal"],input[type="text"]');
+  (feld || $('#sheet-t')).focus({ preventScroll: true });
 }
-function schliesse() { const v = $('#veil'); v.hidden = true; v.innerHTML = ''; if (S.renderOffen) render(); }
-const seg = (id, werte, aktiv) => `<div class="seg" role="group" id="${id}">${werte.map(([v, t]) => `<button type="button" data-seg="${id}" data-v="${v}" aria-pressed="${v === aktiv}">${t}</button>`).join('')}</div>`;
+function schliesse() {
+  const v = $('#veil'); v.hidden = true; v.innerHTML = ''; document.documentElement.classList.remove('offen');
+  if (S.renderOffen) render();
+  if (vorherFokus && vorherFokus.isConnected) vorherFokus.focus({ preventScroll: true });
+}
+const seg = (id, werte, aktiv) => `<div class="seg" role="group" id="${id}">${werte.map(([v, t]) => `<button type="button" data-seg="${id}" data-v="${esc(v)}" aria-pressed="${v === aktiv}">${t}</button>`).join('')}</div>`;
 const segWert = id => $(`#${id} [aria-pressed="true"]`)?.dataset.v;
-const fuss = (loeschen) => `<div class="btn-row" style="justify-content:space-between">${loeschen ? `<button type="button" class="btn danger-btn" data-a="loeschen-frage">Löschen</button>` : '<span></span>'}<span class="btn-row"><button type="button" class="btn" data-a="schliessen">Abbrechen</button><button type="submit" class="btn primary">Speichern</button></span></div>`;
+const segSetzen = (id, v) => document.querySelectorAll(`[data-seg="${id}"]`).forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v));
+const betragFeld = (id, text, wert, gross) => `<label class="f" for="${id}">${text}<span class="eurofeld ${gross ? 'gross' : ''}"><input id="${id}" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${amtIn(wert)}"></span></label>`;
+const LOESCHEN = '<button type="button" class="btn danger-btn leise" data-a="loeschen-frage">Löschen</button>';
+const fuss = (loeschen, text = 'Speichern') => `${loeschen ? LOESCHEN : ''}<div class="fuss"><p class="danger" id="f-fehler" role="alert" hidden></p><button type="submit" class="btn primary voll">${text}</button></div>`;
+/* Oben im Plus-Fenster: was ist passiert? */
+const artWahl = art => seg('f-art', [['ausgabe', 'Ausgabe'], ['einnahme', 'Einnahme'], ['umbuchung', 'Abgehoben']], art);
+function artWechsel(form, plus) {
+  if (!plus) return;
+  form.addEventListener('seg', ev => { if (ev.target.id !== 'f-art') return; const betrag = parseEuro($('#f-betrag').value); eintragen(ev.detail, { betrag: betrag > 0 ? betrag : undefined }); });
+}
+/* Das Plus unten in der Mitte */
+function eintragen(art = 'ausgabe', vorgabe = {}) {
+  return art === 'umbuchung' ? umbuchungFenster(null, { ...vorgabe, plus: true }) : buchungFenster(art, null, { ...vorgabe, erledigt: true, plus: true });
+}
 
 function buchungFenster(art, b, vorgabe) {
-  const E = einst(); const neu = !b;
-  b = b || { art, datum: heute(), quelle: 'konto', von: vonWahl(), erledigt: art === 'ausgabe', bereich: 'lebensmittel', ...(vorgabe || {}) };
-  const abgTag = E.abgleich && E.abgleich.am ? isoTag(new Date(E.abgleich.am)) : null;
+  const E = einst(), neu = !b, { plus, ...vor } = vorgabe || {};
+  b = b || { art, datum: heute(), quelle: 'konto', von: vonWahl(), erledigt: art === 'ausgabe', bereich: 'lebensmittel', ...vor };
   art = b.art;
-  const titel = { ausgabe: neu ? 'Neue Ausgabe' : 'Ausgabe', zahlung: neu ? 'Neue Zahlung' : 'Zahlung', einnahme: neu ? 'Neue Einnahme' : 'Einnahme' }[art];
-  const bs = bereiche();
-  oeffne(`<h2>${titel}</h2>
-    <label class="f" for="f-betrag">Betrag (€)<input id="f-betrag" class="amt-in" inputmode="decimal" placeholder="0,00" value="${amtIn(b.betrag)}" required></label>
-    ${art === 'ausgabe' ? `<div class="f">Bereich (antippen zum Ändern)${seg('f-bereich', bs.map(x => [x.id, esc(x.name)]), bs.some(x => x.id === b.bereich) ? b.bereich : bs[0]?.id)}</div>` : ''}
-    <label class="f" for="f-titel">${art === 'ausgabe' ? 'Wofür? (freiwillig)' : 'Bezeichnung'}<input id="f-titel" type="text" value="${esc(b.titel || '')}" placeholder="${art === 'ausgabe' ? 'z. B. Billa' : art === 'zahlung' ? 'z. B. Strom Wien Energie' : 'z. B. Lohn November'}" ${art === 'ausgabe' ? '' : 'required'}></label>
-    <div class="grid2"><label class="f" for="f-datum">${art === 'zahlung' ? 'Fällig am' : art === 'einnahme' ? 'Kommt am' : 'Datum'}<input id="f-datum" type="date" value="${b.datum}" required></label>
-      <div class="f">${art === 'einnahme' ? 'Geht auf' : 'Bezahlt mit'}${seg('f-quelle', [['konto', art === 'einnahme' ? 'Konto' : 'Konto / Karte'], ['bar', 'Bar']], b.quelle || 'konto')}</div></div>
-    <div class="f">Erfasst von${seg('f-von', [['p1', esc(E.namen.p1)], ['p2', esc(E.namen.p2)]], b.von || vonWahl())}</div>
-    ${art !== 'ausgabe' ? `<label class="check"><input type="checkbox" id="f-erledigt" ${b.erledigt ? 'checked' : ''}><span>${art === 'einnahme' ? 'Ist schon eingegangen' : 'Ist schon bezahlt'}</span></label>` : ''}
-    ${art === 'einnahme' ? `<label class="check"><input type="checkbox" id="f-monatlich" ${b.monatlich ? 'checked' : ''}><span>Kommt jeden Monat (beim neuen Zyklus wieder als erwartet anlegen)</span></label>` : ''}
+  const alt = neu ? null : S.buchungen.find(x => x.id === b.id) || b;
+  const aus = art === 'ausgabe', ein = art === 'einnahme';
+  const abgTag = E.abgleich && E.abgleich.am ? isoTag(new Date(E.abgleich.am)) : null;
+  const titel = plus ? 'Eintragen' : { ausgabe: neu ? 'Neue Ausgabe' : 'Ausgabe ändern', zahlung: neu ? 'Neue Zahlung' : 'Zahlung ändern', einnahme: neu ? 'Neue Einnahme' : 'Einnahme ändern' }[art];
+  const bs = bereiche(), bereich0 = bs.some(x => x.id === b.bereich) ? b.bereich : bs[0]?.id;
+  const info = neu && art !== 'zahlung' ? titelInfo(art) : new Map();
+  const oft = [...info.values()].filter(x => x.n >= 2).sort((x, y) => y.n - x.n || y.zuletzt.localeCompare(x.zuletzt)).slice(0, 6);
+  const gestern = plusTage(heute(), -1), tagWahl = b.datum === heute() ? 'heute' : b.datum === gestern ? 'gestern' : 'anders';
+  const datumFeld = `<input id="f-datum" type="date" value="${b.datum}" aria-label="Datum">`;
+  oeffne(titel, `
+    ${plus ? artWahl(art) : ''}
+    ${betragFeld('f-betrag', 'Betrag', b.betrag, true)}
+    ${oft.length ? `<div class="chips" role="group" aria-label="Oft eingetragen">${oft.map(x => `<button type="button" class="chip" data-a="oft" data-k="${esc(x.key)}">${esc(x.name)}${x.festBetrag != null ? ' · ' + eur(x.festBetrag) : ''}</button>`).join('')}</div>` : ''}
+    <label class="f" for="f-titel">${aus ? 'Wofür?' : ein ? 'Woher?' : 'Wofür?'}<input id="f-titel" type="text" list="f-vorschlaege" autocomplete="off" value="${esc(b.titel || '')}" placeholder="${aus ? 'z. B. Billa (kann leer bleiben)' : ein ? 'z. B. Lohn' : 'z. B. Strom'}">${info.size ? `<datalist id="f-vorschlaege">${[...info.values()].map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>` : ''}</label>
+    ${aus ? `<label class="f" for="f-bereich">Bereich<select id="f-bereich">${bs.map(x => `<option value="${esc(x.id)}" ${x.id === bereich0 ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="__neu">+ Neuer Bereich …</option></select></label>` : ''}
+    <div class="f">${ein ? 'Geht auf' : 'Bezahlt mit'}${seg('f-quelle', [['konto', ein ? 'Konto' : 'Karte / Konto'], ['bar', 'Bar']], b.quelle || 'konto')}</div>
+    ${art === 'zahlung' ? `<label class="f" for="f-datum">Fällig am${datumFeld}</label>` : `<div class="f">Wann?${seg('f-tag', [['heute', 'Heute'], ['gestern', 'Gestern'], ['anders', 'Anderer Tag']], tagWahl)}<div id="f-datum-wrap" ${tagWahl === 'anders' ? '' : 'hidden'}>${datumFeld}</div></div>`}
+    ${aus ? '' : `<label class="check"><input type="checkbox" id="f-erledigt" ${b.erledigt ? 'checked' : ''}><span>${ein ? 'Ist schon eingegangen' : 'Ist schon bezahlt'}</span></label>`}
+    ${ein ? `<label class="check"><input type="checkbox" id="f-monatlich" ${b.monatlich ? 'checked' : ''}><span>Kommt jeden Monat wieder</span></label>` : ''}
+    <div class="f">Wer?${seg('f-von', [['p1', esc(E.namen.p1)], ['p2', esc(E.namen.p2)]], b.von || vonWahl())}</div>
     ${b.vomVormonat ? '<p class="small warn-text">Der Betrag ist vom Vormonat übernommen. Bitte mit dem Lohnzettel vergleichen und speichern.</p>' : ''}
-    ${b.fixId ? '<p class="small muted">Aus den Fixkosten übernommen.</p>' : ''}
-    ${neu && abgTag ? `<p class="small muted">Liegt das Datum <b>vor dem ${tm(abgTag)}</b> (letzter Abgleich), ist das Geld im Kontostand schon drin. Dann ändert sich „jetzt vorhanden“ nicht, nur die Auswertung.</p>` : ''}
-    ${fuss(!neu)}`, async form => {
+    ${b.fixId ? '<p class="small muted">Kommt aus den Fixkosten.</p>' : ''}
+    ${neu && abgTag ? `<p class="small muted" id="f-vor-abgleich" ${b.datum < abgTag ? '' : 'hidden'}>Der Tag liegt vor dem letzten Abgleich am ${tm(abgTag)}. Im Kontostand ist das Geld schon drin, „Jetzt da“ ändert sich deshalb nicht.</p>` : ''}
+    ${fuss(!neu)}`, async () => {
       const betrag = parseEuro($('#f-betrag').value);
-      if (!(betrag > 0)) return 'Bitte einen Betrag über 0 eintragen, z. B. 12,50.';
+      if (!(betrag > 0)) return 'Bitte einen Betrag eintragen, z. B. 12,50.';
       const t = $('#f-titel').value.trim();
-      if (art !== 'ausgabe' && !t) return 'Bitte eine Bezeichnung eintragen.';
+      if (!aus && !t) return ein ? 'Bitte eintragen, woher das Geld kommt.' : 'Bitte eintragen, wofür die Zahlung ist.';
       const datum = $('#f-datum').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) return 'Bitte ein Datum wählen.';
-      const erledigt = art === 'ausgabe' ? true : $('#f-erledigt').checked;
+      const erledigt = aus ? true : $('#f-erledigt').checked;
       const daten = { ...stripMeta(b), art, betrag, titel: t, datum, quelle: segWert('f-quelle') || 'konto', von: segWert('f-von') || vonWahl(), erledigt, geaendert: jetztIso() };
-      if (art === 'ausgabe') daten.bereich = segWert('f-bereich') || 'sonstiges'; else delete daten.bereich;
-      if (art === 'einnahme') { daten.monatlich = $('#f-monatlich').checked; daten.vomVormonat = false; }
-      if (erledigt && (neu || !b.erledigt)) daten.erledigtAm = jetztIso();
+      if (aus) daten.bereich = $('#f-bereich').value || 'sonstiges'; else delete daten.bereich;
+      if (ein) { daten.monatlich = $('#f-monatlich').checked; daten.vomVormonat = false; }
+      if (erledigt && (neu || !alt.erledigt)) daten.erledigtAm = jetztIso();
       if (erledigt && neu && abgTag && datum < abgTag) { daten.erledigtAm = null; daten.nachgetragen = true; }
       if (!erledigt) daten.erledigtAm = null;
       if (neu) daten.erstellt = jetztIso();
-      const ok = await schreiben(() => (neu ? S.db.collection('buchungen').doc() : S.db.doc('buchungen/' + b.id)).set(daten), neu ? `${titel.replace('Neue ', '')} gespeichert` : 'Gespeichert');
+      const ref = neu ? S.db.collection('buchungen').doc() : S.db.doc('buchungen/' + b.id);
+      const ok = await schreiben(() => ref.set(daten), `${neu ? 'Eingetragen' : 'Geändert'}: ${eur(betrag)}${t ? ' ' + t : ''}`, [[ref.path, neu ? null : stripMeta(alt)]]);
       if (ok) schliesse(); return ok ? '' : 'Nicht gespeichert. Bitte nochmal versuchen.';
     });
-  $('#sheet').dataset.loeschen = neu ? '' : 'buchungen/' + b.id;
+  const form = $('#sheet'); form.dataset.loeschen = neu ? '' : 'buchungen/' + b.id;
+  artWechsel(form, plus);
+  // Was man oft einträgt, bringt Bereich und Zahlungsart gleich mit, solange man sie nicht selbst wählt
+  let selbst = false;
+  const passend = k => { const x = info.get(k), nb = bereichMitNamen(k); if (aus && !selbst && (x || nb)) $('#f-bereich').value = x ? x.bereich : nb.id; if (x) segSetzen('f-quelle', x.quelle); return x; };
+  if (neu) $('#f-titel').addEventListener('input', e => passend(titelSchluessel(e.target.value)));
+  form.addEventListener('click', ev => {
+    const c = ev.target.closest('[data-a="oft"]'); if (!c) return;
+    const x = passend(c.dataset.k); if (!x) return;
+    fensterGeaendert = true; $('#f-titel').value = x.name; if (x.festBetrag != null) $('#f-betrag').value = amtIn(x.festBetrag);
+    form.querySelectorAll('.chip').forEach(k => k.classList.toggle('on', k === c));
+    if (!$('#f-betrag').value) $('#f-betrag').focus();
+  });
+  const vorAbgleich = () => { const h = $('#f-vor-abgleich'); if (h) h.hidden = !($('#f-datum').value < abgTag); };
+  $('#f-datum').addEventListener('change', vorAbgleich);
+  form.addEventListener('seg', ev => {
+    if (ev.target.id === 'f-tag') {
+      $('#f-datum-wrap').hidden = ev.detail !== 'anders';
+      if (ev.detail !== 'anders') $('#f-datum').value = ev.detail === 'heute' ? heute() : gestern;
+      vorAbgleich();
+    }
+  });
+  if (aus) $('#f-bereich').addEventListener('change', e => {
+    if (e.target.value !== '__neu') { selbst = true; return; }
+    // Neuer Bereich mitten im Eintragen: danach (oder beim Abbrechen) geht es mit denselben Eingaben weiter
+    const v = parseEuro($('#f-betrag').value);
+    const stand = { betrag: isFinite(v) ? v : undefined, titel: $('#f-titel').value, datum: $('#f-datum').value || heute(), quelle: segWert('f-quelle'), von: segWert('f-von') };
+    const weiter = id => neu ? buchungFenster('ausgabe', null, { ...stand, plus, bereich: id }) : buchungFenster('ausgabe', { ...b, ...stand, bereich: id });
+    bereichFenster(null, weiter); zurueckZu = () => weiter(bereich0);
+  });
 }
 function stripMeta(o) { const { id, ...rest } = o || {}; return rest; }
-function umbuchungFenster(b) {
-  const neu = !b; b = b || { richtung: 'konto-bar', datum: heute() };
-  oeffne(`<h2>${neu ? 'Geld abheben oder einzahlen' : (b.richtung === 'bar-konto' ? 'Bargeld eingezahlt' : 'Geld abgehoben')}</h2>
-    <p class="small muted">Das Geld wechselt nur vom Konto in die Geldbörse oder zurück. Es ist weder Einnahme noch Ausgabe.</p>
-    <div class="f">Was ist passiert?${seg('f-richtung', [['konto-bar', 'Vom Konto abgehoben'], ['bar-konto', 'Bar aufs Konto eingezahlt']], b.richtung || 'konto-bar')}</div>
-    <div class="grid2"><label class="f" for="f-betrag">Betrag (€)<input id="f-betrag" class="amt-in" inputmode="decimal" placeholder="0,00" value="${amtIn(b.betrag)}"></label>
-      <label class="f" for="f-datum">Datum<input id="f-datum" type="date" value="${b.datum}"></label></div>
+
+function umbuchungFenster(b, vorgabe) {
+  const neu = !b, { plus, ...vor } = vorgabe || {};
+  b = b || { richtung: 'konto-bar', datum: heute(), ...vor };
+  oeffne(plus ? 'Eintragen' : neu ? 'Abgehoben' : 'Umbuchung ändern', `
+    ${plus ? artWahl('umbuchung') : ''}
+    ${betragFeld('f-betrag', 'Betrag', b.betrag, true)}
+    <div class="f">Was ist passiert?${seg('f-richtung', [['konto-bar', 'Abgehoben'], ['bar-konto', 'Eingezahlt']], b.richtung || 'konto-bar')}</div>
+    <label class="f" for="f-datum">Datum<input id="f-datum" type="date" value="${b.datum}"></label>
+    <p class="small muted">Das Geld wechselt nur zwischen Konto und Geldbörse. Es zählt nicht als Einnahme oder Ausgabe.</p>
     ${fuss(!neu)}`, async () => {
       const betrag = parseEuro($('#f-betrag').value);
-      if (!(betrag > 0)) return 'Bitte einen Betrag über 0 eintragen, z. B. 200.';
+      if (!(betrag > 0)) return 'Bitte einen Betrag eintragen, z. B. 200.';
       const datum = $('#f-datum').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) return 'Bitte ein Datum wählen.';
       const richtung = segWert('f-richtung') === 'bar-konto' ? 'bar-konto' : 'konto-bar';
       const { bereich, quelle, monatlich, vomVormonat, keinAbheben, ...rest } = stripMeta(b);
       const daten = { ...rest, art: 'umbuchung', richtung, betrag, datum, titel: richtung === 'bar-konto' ? 'Bargeld eingezahlt' : 'Geld abgehoben', von: b.von || vonWahl(), erledigt: true, erledigtAm: b.erledigtAm || jetztIso(), geaendert: jetztIso() };
       if (neu) daten.erstellt = jetztIso();
-      const ok = await schreiben(() => (neu ? S.db.collection('buchungen').doc() : S.db.doc('buchungen/' + b.id)).set(daten), richtung === 'bar-konto' ? 'Einzahlung gespeichert' : 'Abhebung gespeichert');
+      const ref = neu ? S.db.collection('buchungen').doc() : S.db.doc('buchungen/' + b.id);
+      const ok = await schreiben(() => ref.set(daten), `${richtung === 'bar-konto' ? 'Eingezahlt' : 'Abgehoben'}: ${eur(betrag)}`, [[ref.path, neu ? null : stripMeta(b)]]);
       if (ok) schliesse(); return ok ? '' : 'Nicht gespeichert.';
     });
   $('#sheet').dataset.loeschen = neu ? '' : 'buchungen/' + b.id;
+  artWechsel($('#sheet'), plus);
 }
 
 function fixFenster(f) {
   const neu = !f; const E = einst();
   f = f || { tag: 1, rhythmus: 1, kategorie: 'Wohnen', quelle: 'konto', aktiv: true, startMonat: E.zyklus.von.slice(0, 7) };
-  oeffne(`<h2>${neu ? 'Neue Fixkosten' : 'Fixkosten'}</h2>
-    <label class="f" for="f-titel">Bezeichnung<input id="f-titel" type="text" value="${esc(f.titel || '')}" placeholder="z. B. Miete, Wiener Linien, Kredit" required></label>
-    <div class="grid2"><label class="f" for="f-betrag">Betrag (€)<input id="f-betrag" class="amt-in" inputmode="decimal" placeholder="0,00" value="${amtIn(f.betrag)}" required></label>
-      <label class="f" for="f-tag">Tag im Monat<input id="f-tag" type="number" min="1" max="31" inputmode="numeric" value="${Number(f.tag) || 1}"></label></div>
-    <label class="f" for="f-rhythmus">Wie oft?<select id="f-rhythmus">${Object.entries(RHYTHMUS).map(([v, t]) => `<option value="${v}" ${Number(f.rhythmus) === Number(v) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+  oeffne(neu ? 'Neue Fixkosten' : 'Fixkosten ändern', `
+    ${betragFeld('f-betrag', 'Betrag', f.betrag, true)}
+    <label class="f" for="f-titel">Wofür?<input id="f-titel" type="text" value="${esc(f.titel || '')}" placeholder="z. B. Miete"></label>
+    <div class="grid2"><label class="f" for="f-tag">Tag im Monat<input id="f-tag" type="number" min="1" max="31" inputmode="numeric" value="${Number(f.tag) || 1}"></label>
+      <label class="f" for="f-rhythmus">Wie oft?<select id="f-rhythmus">${Object.entries(RHYTHMUS).map(([v, t]) => `<option value="${v}" ${Number(f.rhythmus) === Number(v) ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
     <label class="f" for="f-start" id="f-start-wrap" ${Number(f.rhythmus) > 1 ? '' : 'hidden'}>Zuerst fällig im Monat<input id="f-start" type="month" value="${esc(f.startMonat || E.zyklus.von.slice(0, 7))}"></label>
-    <label class="f" for="f-kat">Kategorie<select id="f-kat">${KATEGORIEN.map(k => `<option ${k === f.kategorie ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
-    <div class="f">Bezahlt mit${seg('f-quelle', [['konto', 'Konto / Karte'], ['bar', 'Bar']], f.quelle || 'konto')}</div>
-    <label class="check"><input type="checkbox" id="f-aktiv" ${f.aktiv !== false ? 'checked' : ''}><span>Aktiv (läuft noch)</span></label>
-    <p class="small muted">${neu ? 'Wird gleich als Zahlung für diesen Zyklus übernommen, wenn sie in diesem Zyklus fällig ist.' : 'Änderungen gelten auch für die offene Zahlung dieses Zyklus. Löschen entfernt die offene Zahlung dieses Zyklus mit; bezahlte bleiben im Verlauf.'}</p>
+    <label class="f" for="f-kat">Art<select id="f-kat">${KATEGORIEN.map(k => `<option ${k === f.kategorie ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+    <div class="f">Bezahlt mit${seg('f-quelle', [['konto', 'Karte / Konto'], ['bar', 'Bar']], f.quelle || 'konto')}</div>
+    <label class="check"><input type="checkbox" id="f-aktiv" ${f.aktiv !== false ? 'checked' : ''}><span>Läuft noch</span></label>
+    ${neu ? '' : '<p class="small muted">Gilt auch für die offene Zahlung in diesem Zyklus. Beim Löschen verschwindet sie mit, Bezahltes bleibt.</p>'}
     ${fuss(!neu)}`, async () => {
       const betrag = parseEuro($('#f-betrag').value);
-      if (!(betrag > 0)) return 'Bitte einen Betrag über 0 eintragen.';
-      const titel = $('#f-titel').value.trim(); if (!titel) return 'Bitte eine Bezeichnung eintragen.';
+      if (!(betrag > 0)) return 'Bitte einen Betrag eintragen.';
+      const titel = $('#f-titel').value.trim(); if (!titel) return 'Bitte eintragen, wofür das ist.';
       const tag = Math.min(31, Math.max(1, parseInt($('#f-tag').value, 10) || 1));
       const rhythmus = Number($('#f-rhythmus').value) || 1;
       const startMonat = rhythmus > 1 && /^\d{4}-\d{2}$/.test($('#f-start').value) ? $('#f-start').value : E.zyklus.von.slice(0, 7);
@@ -1057,56 +1042,61 @@ function fixFenster(f) {
       const datumGeaendert = !neu && (Number(f.tag) !== tag || Number(f.rhythmus) !== rhythmus || f.startMonat !== startMonat);
       let n = 0;
       const ok = await schreiben(async () => { await ref.set(daten); n = await fixInZyklus({ ...daten, id: ref.id }, einst(), datumGeaendert); });
-      if (ok) { schliesse(); toast(neu ? (n ? 'Gespeichert und für diesen Zyklus übernommen' : 'Fixkosten gespeichert') : 'Fixkosten geändert'); }
+      if (ok) { schliesse(); toast(neu ? (n ? 'Gespeichert, steht schon bei den Zahlungen' : 'Fixkosten gespeichert') : 'Fixkosten geändert'); }
       return ok ? '' : 'Nicht gespeichert.';
     });
   $('#sheet').dataset.loeschen = neu ? '' : 'fix:' + f.id;
   $('#f-rhythmus').addEventListener('change', e => { $('#f-start-wrap').hidden = Number(e.target.value) <= 1; });
 }
 
+/* Ein Bereich: oben, was ausgegeben wurde, darunter Name und Budget */
 function bereichFenster(b, danach) {
-  const neu = !b;
-  oeffne(`<h2>${neu ? 'Neuer Bereich' : 'Bereich'}</h2>
-    <label class="f" for="f-titel">Name<input id="f-titel" type="text" value="${esc(b?.name || '')}" placeholder="z. B. Gesundheit & Apotheke, Drogerie, Auto" required></label>
-    <label class="f" for="f-betrag">Budget pro Zyklus (€, leer lassen = kein Budget)<input id="f-betrag" class="amt-in" inputmode="decimal" value="${b && b.budget ? amtIn(b.budget) : ''}" placeholder="kein Budget"></label>
-    ${fuss(!neu)}`, async () => {
-      const n = $('#f-titel').value.trim(); if (!n) return 'Bitte einen Namen eintragen.';
+  const neu = !b, woche = !!(b && b.ausWoche), E = einst();
+  const eintraege = neu ? [] : rechnen().aus.filter(x => (x.bereich || 'sonstiges') === b.id).sort((x, y) => y.datum.localeCompare(x.datum) || String(y.erstellt).localeCompare(String(x.erstellt)));
+  oeffne(neu ? 'Neuer Bereich' : esc(b.name), `
+    ${neu ? '' : `<div class="kv"><span class="k">In diesem Zyklus</span><b class="zahl amt">${eur(summe(eintraege))}</b></div>`}
+    ${woche ? betragFeld('f-betrag', 'Budget pro Woche', E.wochenbudget)
+      : `<label class="f" for="f-titel">Name<input id="f-titel" type="text" value="${esc(b?.name || '')}" placeholder="z. B. Apotheke"></label>
+         ${betragFeld('f-betrag', 'Budget pro Zyklus (leer = keines)', b && b.budget ? b.budget : '')}`}
+    ${eintraege.length ? `<div><h3>${eintraege.length === 1 ? 'Ein Eintrag' : eintraege.length + ' Einträge'}</h3><div class="rows" style="margin:0">${eintraege.map(x => `<div class="row">${zeile({ a: 'bearbeiten', id: x.id, titel: esc(x.titel || 'Ohne Namen'), sub: [tagWort(x.datum), x.quelle === 'bar' ? 'bar' : '', x.von === 'p2' ? esc(name('p2')) : ''].filter(Boolean).join(' · '), rechts: eur(x.betrag) })}</div>`).join('')}</div></div>` : neu ? '' : '<p class="muted">Noch keine Einträge.</p>'}
+    ${fuss(!neu && !woche)}`, async () => {
       const raw = $('#f-betrag').value.trim(); const budget = raw ? parseEuro(raw) : 0;
-      if (!(budget >= 0)) return 'Bitte ein Budget von 0 oder mehr eintragen.';
+      if (!(budget >= 0)) return 'Bitte das Budget so schreiben: 150 oder 150,50.';
+      if (woche) { const ok = await einstAendern({ wochenbudget: budget }, 'Budget gespeichert'); if (ok) schliesse(); return ok ? '' : 'Nicht gespeichert.'; }
+      const n = $('#f-titel').value.trim(); if (!n) return 'Bitte einen Namen eintragen.';
       const pos = neu ? Math.max(0, ...bereiche().map(x => x.pos || 0)) + 1 : (b.pos ?? 99);
       const ref = neu ? S.db.collection('bereiche').doc() : S.db.doc('bereiche/' + b.id);
       const ok = await schreiben(() => ref.set({ ...stripMeta(b || {}), name: n, budget, pos, geloescht: false, geaendert: jetztIso() }), 'Bereich gespeichert');
-      if (ok) { schliesse(); if (danach) danach(ref.id); } return ok ? '' : 'Nicht gespeichert.';
+      if (ok) { schliesse(); if (danach) setTimeout(() => danach(ref.id), 0); } return ok ? '' : 'Nicht gespeichert.';
     });
-  $('#sheet').dataset.loeschen = neu ? '' : 'bereich:' + b.id;
+  $('#sheet').dataset.loeschen = neu || woche ? '' : 'bereich:' + b.id;
 }
 
 function abgleichFenster() {
-  const R = rechnen();
-  oeffne(`<h2>Konto &amp; Bargeld abgleichen</h2>
-    <p class="small muted">Trag ein, was <b>jetzt gerade</b> da ist: Konto laut Bank-App, Bargeld laut Geldbörse. Ab jetzt rechnet die Seite von diesem Stand aus weiter.</p>
-    <div class="grid2"><label class="f" for="f-konto">Konto jetzt (€)<input id="f-konto" class="amt-in" inputmode="decimal" value="${amtIn(R.konto)}" placeholder="0,00"></label>
-      <label class="f" for="f-bar">Bargeld jetzt (€)<input id="f-bar" class="amt-in" inputmode="decimal" value="${amtIn(R.bar)}" placeholder="0,00"></label></div>
+  const R = rechnen(), minus = R.konto != null && R.konto < 0;
+  oeffne('Kontostand abgleichen', `
+    <p class="muted">Was ist <b>jetzt gerade</b> da? Schau in die Bank-App und in die Geldbörse.</p>
+    ${betragFeld('f-konto', 'Auf dem Konto', R.konto == null ? null : Math.abs(R.konto), true)}
+    <label class="check"><input type="checkbox" id="f-minus" ${minus ? 'checked' : ''}><span>Das Konto ist im Minus</span></label>
+    ${betragFeld('f-bar', 'In der Geldbörse', R.bar, true)}
     ${fuss(false)}`, async () => {
-      const konto = parseEuro($('#f-konto').value), bar = $('#f-bar').value.trim() ? parseEuro($('#f-bar').value) : 0;
-      if (!isFinite(konto)) return 'Bitte den Kontostand eintragen (darf auch minus sein, z. B. -120,50).';
+      let konto = parseEuro($('#f-konto').value); const bar = $('#f-bar').value.trim() ? parseEuro($('#f-bar').value) : 0;
+      if (!isFinite(konto)) return 'Bitte den Kontostand eintragen, z. B. 1250,40.';
+      if (konto > 0 && $('#f-minus').checked) konto = -konto;
       if (!isFinite(bar) || bar < 0) return 'Bitte das Bargeld eintragen (0 oder mehr).';
-      const ok = await einstAendern({ abgleich: { konto, bar, am: jetztIso() } }, 'Abgeglichen');
+      const ok = await einstAendern({ abgleich: { konto, bar, am: jetztIso() } }, 'Kontostand gespeichert');
       if (ok) schliesse(); return ok ? '' : 'Nicht gespeichert.';
     });
 }
 
 function zyklusFenster(z) {
   const neu = !z; z = z || {};
-  oeffne(`<h2>${neu ? 'Abgeschlossenen Monat hinzufügen' : 'Abgeschlossener Monat'}</h2>
-    <p class="small muted">Für Monate von früher: die Zahlen von eurem alten Haushaltsbuch oder vom Kontoauszug übertragen.</p>
-    <div class="grid2"><label class="f" for="z-von">Von<input id="z-von" type="date" value="${esc(z.von || '')}" required></label>
-      <label class="f" for="z-bis">Bis<input id="z-bis" type="date" value="${esc(z.bis || '')}" required></label>
-      <label class="f" for="z-ein">Einnahmen (€)<input id="z-ein" class="amt-in" inputmode="decimal" value="${amtIn(z.einnahmen)}"></label>
-      <label class="f" for="z-rech">Rechnungen (€)<input id="z-rech" class="amt-in" inputmode="decimal" value="${amtIn(z.rechnungen)}"></label>
-      <label class="f" for="z-all">Alltag (€)<input id="z-all" class="amt-in" inputmode="decimal" value="${amtIn(z.alltag)}"></label>
-      <label class="f" for="z-spar">Gespart (€)<input id="z-spar" class="amt-in" inputmode="decimal" value="${amtIn(z.gespart)}"></label></div>
-    <label class="f" for="z-end">Endstand Konto + Bargeld (€, wenn bekannt)<input id="z-end" class="amt-in" inputmode="decimal" value="${amtIn(z.endstand)}"></label>
+  oeffne(neu ? 'Früheren Monat nachtragen' : `${tm(z.von)} – ${tmj(z.bis)}`, `
+    <div class="grid2"><label class="f" for="z-von">Von<input id="z-von" type="date" value="${esc(z.von || '')}"></label>
+      <label class="f" for="z-bis">Bis<input id="z-bis" type="date" value="${esc(z.bis || '')}"></label>
+      ${betragFeld('z-ein', 'Einnahmen', z.einnahmen)}${betragFeld('z-rech', 'Zahlungen', z.rechnungen)}
+      ${betragFeld('z-all', 'Alltag', z.alltag)}${betragFeld('z-spar', 'Gespart', z.gespart)}</div>
+    ${betragFeld('z-end', 'Rest am Ende, Konto und Bargeld', z.endstand)}
     <label class="f" for="z-notiz">Notiz<input id="z-notiz" type="text" value="${esc(z.notiz || '')}"></label>
     ${fuss(!neu)}`, async () => {
       const von = $('#z-von').value, bis = $('#z-bis').value;
@@ -1126,7 +1116,7 @@ function zyklusFenster(z) {
 async function erledigtUmschalten(id, an) {
   const b = S.buchungen.find(x => x.id === id); if (!b) return;
   await schreiben(() => S.db.doc('buchungen/' + id).update({ erledigt: an, erledigtAm: an ? jetztIso() : null, geaendert: jetztIso() }),
-    an ? (b.art === 'einnahme' ? `${b.titel} eingegangen` : `${b.titel} bezahlt`) : 'Zurückgesetzt');
+    `${b.titel}: ${an ? (b.art === 'einnahme' ? 'eingegangen' : 'bezahlt') : (b.art === 'einnahme' ? 'wieder erwartet' : 'wieder offen')}`, vorher(id));
 }
 /* Eine Fixkosten-Zeile in einen Zyklus bringen: fehlende Zahlung anlegen, offene angleichen */
 async function fixInZyklus(f, E, datumGeaendert) {
@@ -1160,14 +1150,16 @@ function abschlussFenster() {
   // Jede Einnahme nur einmal anbieten (bei mehreren gleichen die letzte)
   const einn = [...new Map(R.ein.filter(b => b.titel).sort((a, b) => a.datum.localeCompare(b.datum)).map(b => [titelSchluessel(b.titel), b])).values()];
   const nFix = S.fix.filter(f => f.aktiv !== false).length;
-  oeffne(`<h2>Zyklus abschließen</h2>
-    <p class="small muted">Der jetzige Zyklus ${tm(E.zyklus.von)} – ${tmj(E.zyklus.bis)} kommt unter „Verlauf“. Der neue Zyklus geht von <b>${tmj(neuVon)} bis ${tmj(neuBis)}</b>.</p>
-    <div class="banner info"><b>Diesen Rest nimmst du mit: ${eurOderStrich(R.jetzt)}</b>${R.jetzt == null ? '' : `<br><span class="amt">${eurS(R.konto)} Konto · ${eurS(R.bar)} bar</span>`}<br>Damit startet der neue Zyklus.</div>
-    ${offen.length ? `<div class="f"><h3>Noch offen – was passiert damit?</h3>${offen.map((b, i) => `<div style="display:flex;flex-direction:column;gap:6px;padding-top:6px"><span><b>${esc(b.titel)}</b> <span class="amt">${eur(b.betrag)}</span> · ${tm(b.datum)} · ${b.art === 'zahlung' ? 'Zahlung' : 'Einnahme'}</span>${seg('ab-o-' + i, [['mit', 'Mitnehmen'], ['ok', b.art === 'zahlung' ? 'Ist bezahlt' : 'Ist da'], ['weg', 'Löschen']], 'mit')}</div>`).join('')}</div>` : ''}
-    ${einn.length ? `<div class="f"><h3>Kommt im neuen Zyklus wieder?</h3>${einn.map((b, i) => `<label class="check"><input type="checkbox" id="ab-m-${i}" ${b.monatlich ? 'checked' : ''}><span>${esc(b.titel)} <span class="amt">${eur(b.betrag)}</span></span></label>`).join('')}
-      <p class="small muted">Angehakte Einnahmen stehen im neuen Zyklus als „erwartet“, mit dem Betrag von jetzt. Bitte dann mit dem Lohnzettel vergleichen.</p></div>` : ''}
-    <p class="small muted">${nFix} Fixkosten werden für den neuen Zyklus als Zahlungen angelegt.</p>
-    <div class="btn-row"><button type="button" class="btn" data-a="schliessen">Abbrechen</button><button type="submit" class="btn primary">Abschließen und neu starten</button></div>`, async () => {
+  const frueh = tageZwischen(heute(), E.zyklus.bis);
+  oeffne('Zyklus abschließen', `
+    ${frueh > 2 ? `<div class="banner warn"><p><b>Der Zyklus läuft noch bis ${tmj(E.zyklus.bis)}.</b> Schließ ihn erst ab, wenn er zu Ende ist.</p></div>` : ''}
+    <div><div class="kv"><span class="k">Dein Rest</span><b class="zahl amt">${eurOderStrich(R.jetzt)}</b></div>
+      ${R.jetzt == null ? '' : `<p class="small muted amt">Konto ${eurS(R.konto)} · Bar ${eurS(R.bar)}</p>`}</div>
+    <p>Neuer Zyklus: <b>${tm(neuVon)} – ${tmj(neuBis)}</b>. ${nFix} Fixkosten kommen von selbst mit.</p>
+    ${offen.length ? `<h3>Was ist mit dem, was noch offen ist?</h3>${offen.map((b, i) => `<div class="f"><span class="kv" style="padding:0"><span>${esc(b.titel)}, ${tm(b.datum)}</span><span class="amt">${eur(b.betrag)}</span></span>${seg('ab-o-' + i, [['mit', 'Kommt noch'], ['ok', b.art === 'zahlung' ? 'Ist bezahlt' : 'Ist da'], ['weg', 'Löschen']], 'mit')}</div>`).join('')}` : ''}
+    ${einn.length ? `<div><h3>Welche Einnahme kommt wieder?</h3>${einn.map((b, i) => `<label class="check"><input type="checkbox" id="ab-m-${i}" ${b.monatlich ? 'checked' : ''}><span style="flex:1">${esc(b.titel)}</span><span class="amt">${eur(b.betrag)}</span></label>`).join('')}
+      <p class="small muted">Sie steht dann als „erwartet“ da, mit dem Betrag von jetzt. Bitte später mit dem Lohnzettel vergleichen.</p></div>` : ''}
+    ${fuss(false, 'Abschließen und neu starten')}`, async () => {
       const ent = offen.map((b, i) => ({ b, w: segWert('ab-o-' + i) || 'mit' }));
       const monatlich = new Map(einn.map((b, i) => [titelSchluessel(b.titel), !!($('#ab-m-' + i) && $('#ab-m-' + i).checked)]));
       const ok = await zyklusAbschliessen({ ent, monatlich });
@@ -1273,31 +1265,38 @@ async function loeschen(ziel) {
   } else if (ziel.startsWith('bereich:')) {
     const id = ziel.slice(8); const b = bereiche().find(x => x.id === id);
     ok = await schreiben(() => S.db.doc('bereiche/' + id).set({ ...stripMeta(b || {}), geloescht: true, geaendert: jetztIso() }), 'Bereich gelöscht');
-  } else ok = await schreiben(() => S.db.doc(ziel).delete(), 'Gelöscht');
+  } else ok = await schreiben(() => S.db.doc(ziel).delete(), 'Gelöscht', ziel.startsWith('buchungen/') ? vorher(ziel.slice(10)) : null);
   if (ok) schliesse();
 }
 
 document.addEventListener('click', async ev => {
   const segB = ev.target.closest('[data-seg]');
-  if (segB) { document.querySelectorAll(`[data-seg="${segB.dataset.seg}"]`).forEach(x => x.setAttribute('aria-pressed', x === segB)); return; }
-  if (ev.target.id === 'veil') return schliesse();
+  if (segB) {
+    document.querySelectorAll(`[data-seg="${segB.dataset.seg}"]`).forEach(x => x.setAttribute('aria-pressed', x === segB));
+    if (segB.closest('#sheet')) fensterGeaendert = true;
+    segB.parentElement.dispatchEvent(new CustomEvent('seg', { bubbles: true, detail: segB.dataset.v })); return;
+  }
+  if (ev.target.id === 'veil') { if (!fensterGeaendert) schliesse(); return; }   // schon getippt? Dann nur mit dem Kreuz schließen
   const el = ev.target.closest('[data-a]'); if (!el) return;
   const a = el.dataset.a; const id = el.dataset.id;
   if (el.matches('input[type="checkbox"]')) return;   // Häkchen laufen über "change"
+  if (a === 'eintragen') return eintragen();
+  if (a === 'zurueck') { $('#toast').hidden = true; return zurueckholen(); }
+  if (a === 'pruef-alle') { S.pruefAlle = true; render(); return; }
   if (a === 'neu') return buchungFenster(el.dataset.art);
   if (a === 'bearbeiten') { const b = S.buchungen.find(x => x.id === id); if (b) (b.art === 'umbuchung' ? umbuchungFenster(b) : buchungFenster(b.art, b)); return; }
   if (a === 'umbuchung-neu') return umbuchungFenster();
-  if (a === 'schnell-art') { document.activeElement?.blur(); const q = S.schnell; S.schnell = { ...schnellLeer(el.dataset.v === 'einnahme' ? 'einnahme' : 'ausgabe'), betrag: q.betrag }; render(); return; }
   if (a === 'abschluss-start') return abschlussFenster();
-  if (a === 'nachtragen') { const R = rechnen(); return buchungFenster('ausgabe', null, { datum: R.abgleichTag ? plusTage(R.abgleichTag, -1) : heute(), bereich: 'sonstiges' }); }
+  if (a === 'nachtragen') { const R = rechnen(); const datum = R.abgleichTag ? plusTage(R.abgleichTag, -1) : heute(); return R.korrektur > 0 ? buchungFenster('einnahme', null, { datum, erledigt: true }) : buchungFenster('ausgabe', null, { datum, bereich: 'sonstiges' }); }
   if (a === 'ausbuchen') {
     const R = rechnen(); if (R.korrektur == null || Math.abs(R.korrektur) < 0.01) return; el.disabled = true;
     const z = R.E.zyklus; let datum = R.abgleichTag || z.von; if (datum < z.von) datum = z.von; if (datum > z.bis) datum = z.bis;
     const minus = R.korrektur < 0;
     // Geht nicht in den Kontostand (der stimmt ja schon), nur in die Auswertung: so geht die Rechnung auf
-    const daten = { art: minus ? 'ausgabe' : 'einnahme', titel: minus ? 'Nicht eingetragen (Abgleich-Unterschied)' : 'Nicht eingetragen (Abgleich-Unterschied)', betrag: r2(Math.abs(R.korrektur)), datum, quelle: 'konto', von: vonWahl(), erledigt: true, erledigtAm: null, nachgetragen: true, erstellt: jetztIso(), geaendert: jetztIso() };
+    const daten = { art: minus ? 'ausgabe' : 'einnahme', titel: 'Nicht eingetragen (Abgleich-Unterschied)', betrag: r2(Math.abs(R.korrektur)), datum, quelle: 'konto', von: vonWahl(), erledigt: true, erledigtAm: null, nachgetragen: true, erstellt: jetztIso(), geaendert: jetztIso() };
     if (minus) daten.bereich = 'sonstiges'; else daten.monatlich = false;
-    await schreiben(() => S.db.collection('buchungen').doc().set(daten), `Ausgebucht: ${eur(R.korrektur)} unter „Sonstiges“`);
+    const ref = S.db.collection('buchungen').doc();
+    await schreiben(() => ref.set(daten), minus ? `Ausgebucht: ${eur(R.korrektur)} unter „Sonstiges“` : `Ausgebucht: ${eur(R.korrektur)} als Einnahme`, [[ref.path, null]]);
     return;
   }
   if (a === 'alt-erledigt') {
@@ -1305,35 +1304,25 @@ document.addEventListener('click', async ev => {
     // Gab es danach schon einen Abgleich, steckt das Geld schon im Kontostand: dann den Kontostand nicht nochmal ändern
     const ab = einst().abgleich, schonDrin = ab && ab.am && isoTag(new Date(ab.am)) >= b.datum;
     await schreiben(() => S.db.doc('buchungen/' + id).update({ erledigt: true, erledigtAm: schonDrin ? null : jetztIso(), geaendert: jetztIso() }),
-      schonDrin ? `Vermerkt. Der Kontostand vom Abgleich am ${tm(isoTag(new Date(ab.am)))} enthält das schon.` : (b.art === 'zahlung' ? 'Als bezahlt vermerkt' : 'Als eingegangen vermerkt'));
+      schonDrin ? `Vermerkt. Der Kontostand vom Abgleich am ${tm(isoTag(new Date(ab.am)))} enthält das schon.` : (b.art === 'zahlung' ? 'Als bezahlt vermerkt' : 'Als eingegangen vermerkt'), vorher(id));
     return;
   }
-  if (a === 'alt-mitnehmen') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).update({ zyklusVon: einst().zyklus.von, geaendert: jetztIso() }), 'In diesen Zyklus mitgenommen'); return; }
+  if (a === 'alt-mitnehmen') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).update({ zyklusVon: einst().zyklus.von, geaendert: jetztIso() }), 'Steht jetzt bei den offenen Zahlungen', vorher(id)); return; }
   if (a === 'alt-loeschen-frage') { el.outerHTML = `<button class="btn danger-btn" data-a="alt-loeschen-ja" data-id="${esc(id)}">Wirklich löschen?</button>`; return; }
-  if (a === 'alt-loeschen-ja') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).delete(), 'Gelöscht'); return; }
+  if (a === 'alt-loeschen-ja') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).delete(), 'Gelöscht', vorher(id)); return; }
   if (a === 'zyklus-leer-weg') { el.disabled = true; await schreiben(() => S.db.doc('zyklen/' + id).delete(), 'Leeren Eintrag gelöscht'); return; }
   if (a === 'bereich-sammeln') {
-    const br = bereiche().find(x => x.id === id); if (!br) return; el.disabled = true; const k = titelSchluessel(br.name); let n = 0;
-    await schreiben(async () => { for (const b of S.buchungen.filter(b => b.art === 'ausgabe' && b.bereich !== br.id && titelSchluessel(b.titel) === k)) { await S.db.doc('buchungen/' + b.id).update({ bereich: br.id, geaendert: jetztIso() }); n++; } });
-    toast(`${n} Einträge nach „${br.name}“ verschoben`); return;
+    const br = bereiche().find(x => x.id === id); if (!br) return; el.disabled = true; const k = titelSchluessel(br.name); let n = 0; const zurueck = [];
+    await schreiben(async () => { for (const b of S.buchungen.filter(b => b.art === 'ausgabe' && b.bereich !== br.id && titelSchluessel(b.titel) === k)) { zurueck.push(['buchungen/' + b.id, stripMeta(b)]); await S.db.doc('buchungen/' + b.id).update({ bereich: br.id, geaendert: jetztIso() }); n++; } });
+    toast(`${n} ${n === 1 ? 'Eintrag' : 'Einträge'} nach „${br.name}“ verschoben`, zurueck); return;
   }
-  if (a === 'erledigt-ja') { el.disabled = true; await erledigtUmschalten(id, true); return; }
   if (a === 'zu-abheben') {
     const b = S.buchungen.find(x => x.id === id); if (!b) return; el.disabled = true;
     const { bereich, quelle, monatlich, vomVormonat, ...rest } = stripMeta(b);
-    await schreiben(() => S.db.doc('buchungen/' + id).set({ ...rest, art: 'umbuchung', richtung: 'konto-bar', titel: 'Geld abgehoben', erledigt: true, erledigtAm: b.erledigtAm || jetztIso(), geaendert: jetztIso() }), 'Umgebucht: Konto → Bar, keine Einnahme mehr');
+    await schreiben(() => S.db.doc('buchungen/' + id).set({ ...rest, art: 'umbuchung', richtung: 'konto-bar', titel: 'Geld abgehoben', erledigt: true, erledigtAm: b.erledigtAm || jetztIso(), geaendert: jetztIso() }), 'Zählt jetzt als abgehoben', vorher(id));
     return;
   }
-  if (a === 'kein-abheben') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).update({ keinAbheben: true, geaendert: jetztIso() }), 'Gemerkt'); return; }
-  if (a === 'schnellwahl') {
-    const x = titelInfo(S.schnell.art).get(el.dataset.k); if (!x) return;
-    document.activeElement && document.activeElement.blur && document.activeElement.blur();
-    Object.assign(S.schnell, { titel: x.name, bereich: x.bereich, bereichManuell: false, quelle: x.quelle });
-    if (x.festBetrag != null) S.schnell.betrag = amtIn(x.festBetrag);
-    render();
-    if (!S.schnell.betrag) setTimeout(() => { const f = $('#q-betrag'); if (f) f.focus(); }, 30);
-    return;
-  }
+  if (a === 'kein-abheben') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).update({ keinAbheben: true, geaendert: jetztIso() }), 'Bleibt eine Einnahme', vorher(id)); return; }
   if (a === 'fix-neu') return fixFenster();
   if (a === 'fix-bearbeiten') { const f = S.fix.find(x => x.id === id); if (f) fixFenster(f); return; }
   if (a === 'fix-uebernehmen') { el.disabled = true; await fixUebernehmen(); return; }
@@ -1343,16 +1332,11 @@ document.addEventListener('click', async ev => {
   if (a === 'neu-zyklus') return zyklusFenster();
   if (a === 'zyklus-bearbeiten') { const z = S.zyklen.find(x => x.id === id); if (z) zyklusFenster(z); return; }
   if (a === 'monat') { S.monat = el.dataset.m; render(); return; }
-  if (a === 'bereich-auf') { S.offenerBereich = S.offenerBereich === id ? null : id; render(); return; }
-  if (a === 'erwartet') { S.mitErwartet = !S.mitErwartet; render(); return; }
-  if (a === 'schliessen') return schliesse();
-  if (a === 'loeschen-frage') { el.outerHTML = `<span class="btn-row"><span class="small danger" style="align-self:center">Wirklich löschen?</span><button type="button" class="btn danger-btn" data-a="loeschen-ja">Ja, löschen</button></span>`; return; }
+  if (a === 'erwartet') { S.mitErwartet = !!el.dataset.v; render(); return; }
+  if (a === 'schliessen') { const z = zurueckZu; if (z) return z(); return schliesse(); }
+  if (a === 'loeschen-frage') { el.outerHTML = `<div class="btn-row"><button type="button" class="btn danger-btn" data-a="loeschen-ja">Ja, wirklich löschen</button><button type="button" class="btn" data-a="loeschen-nein">Nein</button></div>`; return; }
+  if (a === 'loeschen-nein') { el.parentElement.outerHTML = LOESCHEN; return; }
   if (a === 'loeschen-ja') { el.disabled = true; return loeschen($('#sheet')?.dataset.loeschen); }
-  if (a === 'wochenbudget') {
-    const v = parseEuro($('#wochenbudget').value);
-    if (!(v >= 0)) return toast('Bitte einen Betrag eintragen, z. B. 150.');
-    $('#wochenbudget').blur(); await einstAendern({ wochenbudget: v }, 'Wochenbudget gespeichert'); return;
-  }
   if (a === 'sicherung') return sicherung();
   if (a === 'tabelle') return tabelle();
   if (a === 'import-nein') { S.importVorschau = null; render(); return; }
@@ -1374,27 +1358,17 @@ document.addEventListener('click', async ev => {
   }
 });
 document.addEventListener('keydown', ev => {
-  if (ev.key === 'Escape' && !$('#veil').hidden) return schliesse();
+  if (ev.key === 'Escape' && !$('#veil').hidden) return zurueckZu ? zurueckZu() : schliesse();
+  if (ev.key === 'Tab' && !$('#veil').hidden) {   // im Fenster bleiben
+    const f = [...document.querySelectorAll('#sheet :is(button,input,select,[tabindex])')].filter(x => !x.disabled && x.offsetParent); if (!f.length) return;
+    const erst = f[0], letzt = f[f.length - 1];
+    if (ev.shiftKey && document.activeElement === erst) { ev.preventDefault(); letzt.focus(); } else if (!ev.shiftKey && document.activeElement === letzt) { ev.preventDefault(); erst.focus(); }
+  }
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[role="button"][data-a]')) { ev.preventDefault(); ev.target.click(); }
 });
-const Q_FELD = { 'q-betrag': 'betrag', 'q-titel': 'titel', 'q-bereich': 'bereich', 'q-quelle': 'quelle' };
-document.addEventListener('input', ev => {
-  const f = Q_FELD[ev.target.id]; if (!f || ev.target.value === '__neu') return;
-  S.schnell[f] = ev.target.value;
-  if (ev.target.id === 'q-bereich') S.schnell.bereichManuell = true;
-  if (ev.target.id === 'q-titel' && !S.schnell.bereichManuell && S.schnell.art !== 'einnahme') {
-    const k = titelSchluessel(ev.target.value);
-    const x = titelInfo().get(k), nb = bereichMitNamen(k);
-    const sel = $('#q-bereich');
-    if (sel && (x || nb)) { S.schnell.bereich = x ? x.bereich : nb.id; sel.value = S.schnell.bereich; }
-    if (x) { S.schnell.quelle = x.quelle; const qq = $('#q-quelle'); if (qq) qq.value = x.quelle; }
-  }
-});
+document.addEventListener('seg', ev => { if (ev.target.id === 'von-wahl') { lsSet('hb_von', ev.detail); toast(`Ab jetzt trägt ${name(ev.detail)} ein`); } });
 document.addEventListener('change', async ev => {
   const el = ev.target;
-  if (el.id === 'q-bereich' && el.value === '__neu') { el.value = S.schnell.bereich; return bereichFenster(null, id => { S.schnell.bereich = id; S.schnell.bereichManuell = true; render(); }); }
-  if (Q_FELD[el.id]) { S.schnell[Q_FELD[el.id]] = el.value; if (el.id === 'q-bereich') S.schnell.bereichManuell = true; return; }
-  if (el.id === 'q-foto') { const f = el.files && el.files[0]; if (f) bonLesen(f); return; }
   if (el.id === 'import-datei') {
     const f = el.files && el.files[0]; if (!f) return;
     S.importFehler = ''; S.importVorschau = null;
@@ -1402,7 +1376,6 @@ document.addEventListener('change', async ev => {
     catch (err) { S.importFehler = err === 'kein-format' ? `Die Datei „${f.name}“ ist keine Sicherung. Gesucht ist eine Datei, die mit „haushaltsbuch“ beginnt und auf „.json“ endet. Oder unten den Sicherungs-Text einfügen.` : typeof err === 'string' ? err : 'Die Datei konnte nicht gelesen werden.'; }
     render(); return;
   }
-  if (el.id === 'von-wahl') { lsSet('hb_von', el.value); render(); return; }
   const a = el.dataset.a;
   if (a === 'erledigt') { el.disabled = true; await erledigtUmschalten(el.dataset.id, el.checked); return; }
   if (a === 'spar-ueberwiesen') { await einstAendern({ sparUeberwiesen: el.checked, sparAm: el.checked ? jetztIso() : null }, el.checked ? 'Als überwiesen vermerkt' : 'Zurückgesetzt'); return; }
@@ -1410,33 +1383,8 @@ document.addEventListener('change', async ev => {
     const v = parseEuro(el.value); if (!(v >= 0)) { toast('Bitte einen Betrag eintragen, z. B. 500.'); return; }
     el.blur(); await einstAendern({ sparbetrag: v }, 'Sparbetrag gespeichert'); return;
   }
-  if (a === 'budget') {
-    const v = parseEuro(el.value); if (!(v >= 0)) { toast('Bitte einen Betrag eintragen.'); return; }
-    const b = bereiche().find(x => x.id === el.dataset.id); el.blur();
-    await schreiben(() => S.db.doc('bereiche/' + el.dataset.id).set({ ...stripMeta(b || {}), budget: v, geaendert: jetztIso() }), 'Budget gespeichert');
-  }
 });
-async function bonLesen() {}
-async function schnellEintragen() {
-  const betrag = parseEuro($('#q-betrag').value);
-  if (!(betrag > 0)) { toast('Bitte einen Betrag eintragen, z. B. 23,40.'); return; }
-  if (S.schnell.art === 'einnahme') {
-    const titel = $('#q-titel').value.trim(); if (!titel) { toast('Bitte eintragen, woher das Geld kommt.'); return; }
-    document.activeElement?.blur();
-    const neu = { art: 'einnahme', betrag, titel, quelle: $('#q-quelle').value === 'bar' ? 'bar' : 'konto', datum: heute(), von: vonWahl(), monatlich: false, erledigt: true, erledigtAm: jetztIso(), erstellt: jetztIso(), geaendert: jetztIso() };
-    const ok = await schreiben(() => S.db.collection('buchungen').doc().set(neu), `Einnahme eingetragen: ${eur(betrag)}`);
-    if (ok) { S.schnell = schnellLeer('einnahme'); render(); }
-    return;
-  }
-  const daten = { art: 'ausgabe', betrag, titel: $('#q-titel').value.trim(), bereich: $('#q-bereich').value || 'sonstiges', quelle: $('#q-quelle').value === 'bar' ? 'bar' : 'konto', datum: S.schnell.datum || heute(), von: vonWahl(), erledigt: true, erledigtAm: jetztIso(), erstellt: jetztIso(), geaendert: jetztIso() };
-  const knopf = $('#schnell button[type="submit"]'); if (knopf) knopf.disabled = true;
-  document.activeElement?.blur();
-  const ok = await schreiben(() => S.db.collection('buchungen').doc().set(daten), `Eingetragen: ${eur(betrag)}`);
-  if (ok) { S.schnell = schnellLeer(); render(); }
-  const k2 = $('#schnell button[type="submit"]'); if (k2) k2.disabled = false;
-}
 document.addEventListener('submit', async ev => {
-  if (ev.target.id === 'schnell') { ev.preventDefault(); return schnellEintragen(); }
   if (ev.target.id !== 'form-haushalt') return;
   ev.preventDefault();
   const von = $('#e-von').value, bis = $('#e-bis').value;
@@ -1448,7 +1396,12 @@ document.addEventListener('submit', async ev => {
   await einstAendern({ namen: { p1: $('#e-p1').value.trim() || 'Person 1', p2: $('#e-p2').value.trim() || 'Person 2' }, zyklus: { von, bis }, sparziel: ziel, gespartVorher: vorher }, 'Einstellungen gespeichert');
 });
 document.addEventListener('focusout', () => { setTimeout(() => { if (S.renderOffen && !$('#main').contains(document.activeElement)) render(); }, 0); });
-window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { if (!$('#veil').hidden) schliesse(); document.activeElement?.blur(); render(); window.scrollTo(0, 0); });
+// Tastatur offen: das Fenster rückt in den sichtbaren Rest, damit „Speichern“ nicht dahinter verschwindet
+if (window.visualViewport) {
+  const passe = () => { const v = window.visualViewport, st = document.documentElement.style; st.setProperty('--vvh', v.height + 'px'); st.setProperty('--vvt', v.offsetTop + 'px'); };
+  visualViewport.addEventListener('resize', passe); visualViewport.addEventListener('scroll', passe);
+}
 
 /* ───────── Speicher auf diesem Gerät ─────────
    Gleiche Schnittstelle wie vorher (doc/collection/onSnapshot), aber alles bleibt im Browser. */
