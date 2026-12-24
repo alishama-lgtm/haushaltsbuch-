@@ -210,7 +210,7 @@ textarea { resize: vertical; }
     <div class="card"><h2>Haushaltsbuch wird geladen …</h2>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 7 · <span id="gespeichert">—</span></footer>
+  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 8 · <span id="gespeichert">—</span></footer>
 </div>
 <nav class="leiste" id="leiste" aria-label="Hauptmenü"><div class="innen">
   <a href="#uebersicht" data-t="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Übersicht</a>
@@ -658,7 +658,9 @@ function pruefKarte(R) {
 function abschlussHinweis(R) {
   if (S.nurLesen) return '';
   const rest = tageZwischen(heute(), R.E.zyklus.bis); if (rest > 2) return '';
-  return `<div class="banner ${rest < 0 ? '' : 'info'}"><p><b>${rest < 0 ? `Der Zyklus ist seit ${tm(R.E.zyklus.bis)} zu Ende.` : rest === 0 ? 'Heute endet der Zyklus.' : `Der Zyklus endet am ${tm(R.E.zyklus.bis)}`}</b> Beim Abschließen wird dein Rest übertragen, Fixkosten und Lohn stehen für den neuen Monat bereit.</p><button class="btn primary" data-a="abschluss-start">Jetzt abschließen</button></div>`;
+  // Vor dem letzten Tag nur ankündigen: Ausgaben bis zum Ende gehören noch in diesen Zyklus
+  if (rest > 0) return `<div class="banner info"><p><b>Der Zyklus endet am ${tm(R.E.zyklus.bis)}</b> Trag bis dahin normal weiter ein. Dann erscheint hier der Knopf zum Abschließen.</p></div>`;
+  return `<div class="banner ${rest < 0 ? '' : 'info'}"><p><b>${rest < 0 ? `Der Zyklus ist seit ${tm(R.E.zyklus.bis)} zu Ende.` : 'Heute endet der Zyklus.'}</b> Beim Abschließen wird dein Rest übertragen, Fixkosten und Lohn stehen für den neuen Monat bereit.</p><button class="btn primary" data-a="abschluss-start">Jetzt abschließen</button></div>`;
 }
 const rechenweg = R => `<div class="kv"><span class="k">Jetzt da</span><span class="amt">${eurOderStrich(R.jetzt)}</span></div>
   <div class="kv"><span class="k">+ kommt noch</span><span class="amt">${eur(R.einOffen)}</span></div>
@@ -1152,7 +1154,7 @@ function abschlussFenster() {
   const nFix = S.fix.filter(f => f.aktiv !== false).length;
   const frueh = tageZwischen(heute(), E.zyklus.bis);
   oeffne('Zyklus abschließen', `
-    ${frueh > 2 ? `<div class="banner warn"><p><b>Der Zyklus läuft noch bis ${tmj(E.zyklus.bis)}.</b> Schließ ihn erst ab, wenn er zu Ende ist.</p></div>` : ''}
+    ${frueh > 0 ? `<div class="banner warn"><p><b>Der Zyklus läuft noch bis ${tmj(E.zyklus.bis)}.</b> Schließ ihn erst ab, wenn er zu Ende ist.</p></div>` : ''}
     <div><div class="kv"><span class="k">Dein Rest</span><b class="zahl amt">${eurOderStrich(R.jetzt)}</b></div>
       ${R.jetzt == null ? '' : `<p class="small muted amt">Konto ${eurS(R.konto)} · Bar ${eurS(R.bar)}</p>`}</div>
     <p>Neuer Zyklus: <b>${tm(neuVon)} – ${tmj(neuBis)}</b>. ${nFix} Fixkosten kommen von selbst mit.</p>
