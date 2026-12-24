@@ -3,7 +3,7 @@
 Haushaltsbuch als Webseite: Zahlungen, Fixkosten, Wochenbudget, Sparbetrag und Monatsplan.
 
 **Alle Daten bleiben auf dem Gerät** (im Browser-Speicher). In diesem Repository liegt nur der
-Programmcode, keine Zahlen. Sichern: Mehr → Sicherung herunterladen. Zurückholen: Mehr → Namen, Zyklus, Sparziel →
+Programmcode, keine Zahlen. Sichern: Mehr → Sicherung herunterladen. Zurückholen: Mehr → Namen und Zyklus →
 Sicherung einspielen.
 
 Am iPhone: Seite in Safari öffnen → Teilen → „Zum Home-Bildschirm“.

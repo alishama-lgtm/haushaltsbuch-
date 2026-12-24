@@ -73,7 +73,12 @@ button { font: inherit; cursor: pointer; color: inherit; }
 .kopf .t h1 { font-size: var(--fs-l); }
 .sync { font-size: var(--fs-s); color: var(--danger); }
 .sync:not([data-s="err"]) { display: none; }
-.seite { display: flex; flex-direction: column; gap: var(--s1); }
+.auge { width: 48px; height: 48px; flex: none; display: grid; place-items: center; background: none; border: 0; border-radius: var(--rund); color: var(--muted); margin-right: -12px; }
+.auge svg { width: 26px; height: 26px; } .auge[aria-pressed="true"] { color: var(--accent); }
+.seite > .auge { position: absolute; top: -2px; right: 0; } .seite h1 { padding-right: 48px; }
+/* Ausgeblendet: Beträge, die schon im Feld stehen, werden erst beim Antippen scharf */
+.privat :is(.eurofeld.vor input, #z-notiz):not(:focus) { filter: blur(9px); }
+.seite { position: relative; display: flex; flex-direction: column; gap: var(--s1); }
 .zurueck { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; margin: -8px 0 -4px -6px; padding: 0 var(--s2) 0 0; color: var(--accent); font-weight: 600; text-decoration: none; align-self: flex-start; }
 
 /* Leiste unten */
@@ -150,6 +155,7 @@ button { font: inherit; cursor: pointer; color: inherit; }
 .chip.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .seg { display: flex; flex-wrap: wrap; gap: var(--s1); padding: var(--s1); background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r1); }
 .seg > * { flex: 1 1 auto; min-height: 44px; padding: var(--s1) var(--s2); display: grid; place-items: center; text-align: center; line-height: 1.2; background: none; border: 0; border-radius: 9px; color: var(--muted); font-weight: 600; text-decoration: none; }
+#f-art { font-size: var(--fs-s); } #f-art > * { padding-inline: var(--s1); }
 .seg > :is([aria-pressed="true"], [aria-current="page"]) { background: var(--accent); color: var(--on-accent); }
 
 /* Aufklappen */
@@ -204,19 +210,20 @@ textarea { resize: vertical; }
   <header class="kopf" id="kopf">
     <div class="mark" id="mark" aria-hidden="true">h.</div>
     <div class="t"><h1>Unser Haushaltsbuch</h1><p class="muted small" id="paar"></p></div>
+    <span id="auge-kopf"></span>
   </header>
   <p class="sync" id="sync" role="status">Lade …</p>
   <main id="main">
     <div class="card"><h2>Haushaltsbuch wird geladen …</h2>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 9 · <span id="gespeichert">—</span></footer>
+  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 10 · <span id="gespeichert">—</span></footer>
 </div>
 <nav class="leiste" id="leiste" aria-label="Hauptmenü"><div class="innen">
   <a href="#uebersicht" data-t="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Übersicht</a>
   <a href="#zahlungen" data-t="zahlungen fixkosten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/></svg>Zahlungen</a>
   <button type="button" class="plus" data-a="eintragen"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></i>Eintragen</button>
-  <a href="#budgets" data-t="budgets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 109 9h-9z"/><path d="M16 3.5A9 9 0 0120.5 8H16z"/></svg>Budgets</a>
+  <a href="#budgets" data-t="budgets sparen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 109 9h-9z"/><path d="M16 3.5A9 9 0 0120.5 8H16z"/></svg>Budgets</a>
   <a href="#mehr" data-t="mehr verlauf monate einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Mehr</a>
 </div></nav>
 <div id="veil" class="veil" hidden></div>
@@ -225,7 +232,7 @@ textarea { resize: vertical; }
 <script>
 'use strict';
 /* ───────── Grundwerte ───────── */
-const TABS = ['uebersicht','monate','zahlungen','fixkosten','budgets','verlauf','einstellungen','mehr'];
+const TABS = ['uebersicht','monate','zahlungen','fixkosten','budgets','verlauf','einstellungen','mehr','sparen'];
 const KATEGORIEN = ['Wohnen','Energie','Versicherung','Mobilität','Kredit','Handy & Internet','Abos','Sonstiges'];
 const RHYTHMUS = { 1: 'monatlich', 2: 'alle 2 Monate', 3: 'alle 3 Monate', 6: 'halbjährlich', 12: 'jährlich' };
 const STD_BEREICHE = [
@@ -239,7 +246,7 @@ const S = {
   einst: null, buchungen: [], fix: [], bereiche: [], zyklen: [],
   geladen: { einst: false, buchungen: false, fix: false, bereiche: false, zyklen: false },
   mitErwartet: true, monat: null, renderOffen: false,
-  pruefAlle: false, importVorschau: null, importFehler: '',
+  privat: false, pruefAlle: false, importVorschau: null, importFehler: '',
 };
 
 /* ───────── Helfer ───────── */
@@ -247,8 +254,10 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const EUR = new Intl.NumberFormat('de-AT', { style: 'currency', currency: 'EUR' });
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
-const eur = n => EUR.format(Math.abs(r2(n))).replace('-', '');
-const eurS = n => (r2(n) < 0 ? '−\u00a0' : '') + eur(n);
+/* Beträge ausgeblendet? Hier an der einen Stelle, durch die jeder angezeigte Betrag läuft. Sicherung und Tabelle bleiben vollständig. */
+const PRIVAT = 'hb_privat';
+const eur = n => S.privat ? '€\u00a0•••' : EUR.format(Math.abs(r2(n))).replace('-', '');
+const eurS = n => (!S.privat && r2(n) < 0 ? '−\u00a0' : '') + eur(n);
 const eurOderStrich = n => (n == null || !isFinite(n)) ? '—' : eurS(n);
 const summe = (arr, f = b => b.betrag) => r2(arr.reduce((s, x) => s + (Number(f(x)) || 0), 0));
 function parseEuro(s) {
@@ -262,6 +271,7 @@ function parseEuro(s) {
 }
 const amtIn = n => (n == null || n === '') ? '' : (Number.isInteger(r2(n)) ? String(r2(n)) : r2(n).toFixed(2)).replace('.', ',');
 function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+S.privat = lsGet(PRIVAT) === '1';
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
 
 /* Datum: immer lokale Kalendertage als 'JJJJ-MM-TT' */
@@ -308,8 +318,6 @@ function einst() {
     sparziel: Number(e.sparziel) || 0,
     gespartVorher: Number(e.gespartVorher) || 0,
     sparbetrag: Number(e.sparbetrag) || 0,
-    sparUeberwiesen: !!e.sparUeberwiesen,
-    sparAm: e.sparAm || null,
     wochenbudget: Number(e.wochenbudget) || 0,
     abgleich: e.abgleich || null,
     letzteSicherung: e.letzteSicherung || null,
@@ -344,17 +352,21 @@ function rechnen() {
   const inZoderMit = b => inZ(b) || b.zyklusVon === z.von;   // aus dem letzten Zyklus mitgenommen
   const ein = S.buchungen.filter(b => b.art === 'einnahme' && inZoderMit(b));
   const zah = S.buchungen.filter(b => b.art === 'zahlung' && inZoderMit(b));
-  const aus = S.buchungen.filter(b => b.art === 'ausgabe' && inZ(b));
+  const aus = S.buchungen.filter(b => b.art === 'ausgabe' && inZoderMit(b));
+  const spa = S.buchungen.filter(b => b.art === 'sparen' && !b.nurStand && inZoderMit(b));
   const R = {
     E, ein, zah, aus,
     einGesamt: summe(ein), einErhalten: summe(ein.filter(b => b.erledigt)),
     zahGesamt: summe(zah), zahBezahlt: summe(zah.filter(b => b.erledigt)),
     alltag: summe(aus),
-    spar: r2(E.sparbetrag), sparErledigt: E.sparUeberwiesen ? r2(E.sparbetrag) : 0,
+    sparRein: summe(spa.filter(b => b.richtung !== 'raus')), sparRaus: summe(spa.filter(b => b.richtung === 'raus')), sparstand: sparstand(),
   };
   R.einOffen = r2(R.einGesamt - R.einErhalten);
   R.zahOffen = r2(R.zahGesamt - R.zahBezahlt);
-  R.sparOffen = r2(R.spar - R.sparErledigt);
+  // Sparen: was schon hin und her ging, plus was laut Plan in diesem Zyklus noch zurückgelegt werden soll
+  R.sparErledigt = r2(R.sparRein - R.sparRaus);
+  R.sparOffen = r2(Math.max(0, E.sparbetrag - R.sparRein));
+  R.spar = r2(R.sparErledigt + R.sparOffen);
 
   // Konto & Bargeld jetzt = letzter Abgleich + alles, was danach erledigt wurde
   R.konto = null; R.bar = null; R.jetzt = null;
@@ -364,10 +376,9 @@ function rechnen() {
     for (const b of S.buchungen) {
       if (!b.erledigt || !b.erledigtAm || b.erledigtAm <= a.am) continue;
       if (b.art === 'umbuchung') { const u = Number(b.betrag) || 0; if (b.richtung === 'bar-konto') { c -= u; k += u; } else { k -= u; c += u; } continue; }
-      const v = (b.art === 'einnahme' ? 1 : -1) * (Number(b.betrag) || 0);
+      const v = wirkung(b);
       if (b.quelle === 'bar') c += v; else k += v;
     }
-    if (E.sparUeberwiesen && E.sparAm && E.sparAm > a.am) k -= E.sparbetrag;
     R.konto = r2(k); R.bar = r2(c); R.jetzt = r2(k + c);
   }
   // Geld zu Zyklusbeginn: so viel war da, bevor die erledigten Buchungen dieses Zyklus liefen
@@ -414,8 +425,30 @@ function rechnen() {
   return R;
 }
 
-/* Was eine erledigte Buchung mit dem Geld macht: Einnahme +, Zahlung/Ausgabe −, Umbuchung 0 */
-const wirkung = b => b.art === 'einnahme' ? (Number(b.betrag) || 0) : b.art === 'umbuchung' ? 0 : -(Number(b.betrag) || 0);
+/* Was eine erledigte Buchung mit Konto + Bargeld macht: Einnahme +, Zahlung/Ausgabe −, Umbuchung 0, aufs Sparbuch −, vom Sparbuch + */
+function wirkung(b) {
+  const w = Number(b.betrag) || 0;
+  if (b.art === 'umbuchung' || (b.art === 'sparen' && b.nurStand)) return 0;
+  return b.art === 'einnahme' || (b.art === 'sparen' && b.richtung === 'raus') ? w : -w;
+}
+/* Sparbuch: Anfangsstand plus alle Bewegungen. nurStand = Stand berichtigt, ohne dass Geld vom Konto kam. */
+const sparstand = ohneId => r2(einst().gespartVorher + S.buchungen.reduce((s, b) => b.art === 'sparen' && b.id !== ohneId ? s + (b.richtung === 'raus' ? -1 : 1) * (Number(b.betrag) || 0) : s, 0));
+const sparName = b => b.titel || (b.nurStand ? 'Stand geändert' : b.richtung === 'raus' ? 'Vom Sparbuch genommen' : 'Zurückgelegt');
+const sparWeg = b => { const q = b.quelle === 'bar' ? 'Bar' : 'Konto'; return b.nurStand ? 'nur Sparbuch' : b.richtung === 'raus' ? `Sparbuch → ${q}` : `${q} → Sparbuch`; };
+/* Früher gab es nur ein Häkchen „überwiesen“. Daraus wird eine richtige Bewegung, die Zahlen bleiben gleich. */
+function sparUmstellen(karte) {
+  const e = karte['haushalt/einstellungen']; if (!e || !e.sparUeberwiesen) return karte;
+  const am = e.sparAm || e.geaendert || jetztIso(), von = e.zyklus && e.zyklus.von;
+  if (Number(e.sparbetrag) > 0) karte['buchungen/sparen-' + (von || 'alt')] = { art: 'sparen', richtung: 'rein', betrag: r2(e.sparbetrag), titel: '', datum: isoTag(new Date(am)), quelle: 'konto', von: 'p1', erledigt: true, erledigtAm: e.sparAm || null, ...(von ? { zyklusVon: von } : {}), erstellt: am, geaendert: am };
+  karte['haushalt/einstellungen'] = { ...e, sparUeberwiesen: false, sparAm: null };
+  return karte;
+}
+/* Wurde der letzte Zyklus vor seinem Ende abgeschlossen, zählt alles ab dem Abschluss schon zum neuen */
+function zyklusFuer(datum) {
+  const von = einst().zyklus.von; if (datum >= von) return null;
+  const v = S.zyklen.find(x => x.bis === plusTage(von, -1));
+  return v && v.geaendert && datum >= isoTag(new Date(v.geaendert)) ? von : null;
+}
 /* Rest aus einem abgeschlossenen Zyklus, so wie er am letzten Tag wirklich war */
 function uebertragAus(rec) {
   const zu = rec.geaendert || '';
@@ -472,7 +505,9 @@ function titelInfo(art = 'ausgabe') {
   return karte;
 }
 /* Eine Einnahme, die eigentlich Geld vom Konto abheben war */
-const istWieAbheben = b => b.art === 'einnahme' && b.quelle === 'bar' && !b.keinAbheben && /\b(konto|bankomat|abgehoben|abheben|geldautomat|atm)\b/i.test(b.titel || '');
+/* Eine Einnahme oder Ausgabe, die eigentlich das Sparbuch war. Eine Ausgabe „Spar“ ist das Geschäft. */
+const istWieSparen = b => b.erledigt && !b.keinSparen && !b.nachgetragen && ((b.art === 'einnahme' && /spar/i.test(b.titel || '')) || (b.art === 'ausgabe' && /\bspar(buch|konto|en|geld)\b/i.test(b.titel || '')));
+const istWieAbheben = b => !istWieSparen(b) && b.art === 'einnahme' && b.quelle === 'bar' && !b.keinAbheben && /\b(konto|bankomat|abgehoben|abheben|geldautomat|atm)\b/i.test(b.titel || '');
 function fixStand(f, E) {
   const z = E.zyklus;
   const dats = f.aktiv === false ? [] : faelligkeiten(f, E);
@@ -543,7 +578,8 @@ function render() {
   S.renderOffen = false;
   const E = einst();
   const tab = aktuellerTab();
-  $('#kopf').hidden = tab !== 'uebersicht';
+  document.documentElement.classList.toggle('privat', S.privat);
+  $('#kopf').hidden = tab !== 'uebersicht'; $('#auge-kopf').innerHTML = auge();
   $('#paar').textContent = `${tm(E.zyklus.von)} – ${tm(E.zyklus.bis)} · ${restText(E)}`;
   $('#mark').textContent = (E.namen.p1[0] || 'a').toLowerCase() + '.';
   document.querySelectorAll('#leiste a').forEach(a => { if (a.dataset.t.split(' ').includes(tab)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
@@ -559,7 +595,7 @@ function render() {
   // Aufgeklapptes bleibt nach dem Speichern aufgeklappt, solange man auf derselben Seite ist
   const auf = letzterTab === tab ? new Set([...main.querySelectorAll('details[data-d][open]')].map(d => d.dataset.d)) : new Set();
   letzterTab = tab;
-  main.innerHTML = html + { uebersicht, monate, zahlungen, fixkosten, budgets, verlauf, einstellungen, mehr }[tab](R);
+  main.innerHTML = html + { uebersicht, monate, zahlungen, fixkosten, budgets, verlauf, einstellungen, mehr, sparen }[tab](R);
   main.querySelectorAll('details[data-d]').forEach(d => { if (auf.has(d.dataset.d)) d.open = true; });
   const neueste = [S.einst?.geaendert, ...S.buchungen.map(b => b.geaendert), ...S.fix.map(b => b.geaendert), ...S.bereiche.map(b => b.geaendert), ...S.zyklen.map(b => b.geaendert)].filter(Boolean).sort().pop();
   $('#gespeichert').textContent = neueste ? `zuletzt ${zeitpunkt(neueste)}` : 'noch nichts eingetragen';
@@ -570,7 +606,8 @@ const icon = (d, k = '') => `<svg ${k ? `class="${k}"` : 'width="22" height="22"
 const PFEIL = icon('<path d="M9 5l7 7-7 7"/>', 'pfeil');
 const KREUZ = icon('<path d="M6 6l12 12M18 6L6 18"/>');
 function restText(E) {
-  const n = tageZwischen(heute(), E.zyklus.bis) + 1;
+  const n = tageZwischen(heute(), E.zyklus.bis) + 1, bis = tageZwischen(heute(), E.zyklus.von);
+  if (bis > 0) return bis === 1 ? 'beginnt morgen' : `beginnt in ${bis} Tagen`;
   return n < 1 ? 'zu Ende' : n === 1 ? 'letzter Tag' : `noch ${n} Tage`;
 }
 const WTAG = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -578,7 +615,9 @@ function tagWort(d) {
   const n = tageZwischen(d, heute());
   return n === 0 ? 'heute' : n === 1 ? 'gestern' : `${WTAG[ausIso(d).getDay()]} ${tm(d)}`;
 }
-const seite = (titel, unter, zurueck) => `<div class="seite">${zurueck ? `<a class="zurueck" href="#${zurueck[0]}">${icon('<path d="M15 5l-7 7 7 7"/>')}${zurueck[1]}</a>` : ''}<h1>${titel}</h1>${unter ? `<p class="muted">${unter}</p>` : ''}</div>`;
+/* Auge oben rechts, auf jeder Seite an derselben Stelle */
+const auge = () => `<button type="button" class="auge" data-a="privat" aria-pressed="${S.privat}" aria-label="${S.privat ? 'Beträge einblenden' : 'Beträge ausblenden'}">${icon(S.privat ? '<path d="M4 4l16 16M10 5.3A9.6 9.6 0 0112 5c5 0 8.5 4 10 7a16 16 0 01-3 4M6.5 6.8A15 15 0 002 12c1.500 3 5 7 10 7a9.500 9.500 0 004.500-1.200M9.900 9.900a3 3 0 004.200 4.200"/>' : '<path d="M2 12c1.500-3 5-7 10-7s8.500 4 10 7c-1.500 3-5 7-10 7s-8.500-4-10-7z"/><circle cx="12" cy="12" r="3"/>')}</button>`;
+const seite = (titel, unter, zurueck) => `<div class="seite">${auge()}${zurueck ? `<a class="zurueck" href="#${zurueck[0]}">${icon('<path d="M15 5l-7 7 7 7"/>')}${zurueck[1]}</a>` : ''}<h1>${titel}</h1>${unter ? `<p class="muted">${unter}</p>` : ''}</div>`;
 const umschalter = (links, tab) => `<nav class="seg" aria-label="Ansicht wählen">${links.map(([h, t]) => `<a href="#${h}" ${h === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 /* Eine Zeile zum Antippen: links Titel und Nebentext, rechts Betrag */
 const zeile = ({ a, id, href, titel, sub, subCls, rechts, rechtsSub, extra, pfeil }) => {
@@ -595,16 +634,17 @@ function zahlungZeile(b) {
   return `<div class="row ${b.erledigt ? 'done' : ''}">${haken(b)}${zeile({ a: 'bearbeiten', id: b.id, titel: esc(b.titel), sub, subCls: spaet ? 'danger' : '', rechts: (ein ? '+ ' : '') + eur(b.betrag) })}</div>`;
 }
 /* Eine fertige Buchung (Ausgabe, Einnahme, Abheben) */
-function buchungZeile(b, { mitTag = true } = {}) {
+function buchungZeile(b, { mitTag = true, imSparbuch = false } = {}) {
   const br = bereiche().find(x => x.id === (b.bereich || 'sonstiges'))?.name || 'gelöschter Bereich';
   const teile = [];
   if (mitTag) teile.push(tagWort(b.datum));
   if (b.art === 'umbuchung') teile.push(b.richtung === 'bar-konto' ? 'Bar → Konto' : 'Konto → Bar');
+  else if (b.art === 'sparen') teile.push(sparWeg(b));
   else if (b.art === 'ausgabe') { if (b.titel) teile.push(esc(br)); }
   else teile.push(b.art === 'einnahme' ? (b.erledigt ? 'eingegangen' : 'erwartet') : (b.erledigt ? 'bezahlt' : 'offen'));
-  if (b.quelle === 'bar' && b.art !== 'umbuchung') teile.push('bar');
+  if (b.quelle === 'bar' && b.art !== 'umbuchung' && b.art !== 'sparen') teile.push('bar');
   if (b.von === 'p2') teile.push(esc(name('p2')));
-  return `<div class="row">${zeile({ a: 'bearbeiten', id: b.id, titel: esc(b.titel || (b.art === 'ausgabe' ? br : 'Ohne Namen')), sub: teile.join(' · '), rechts: (b.art === 'umbuchung' ? '⇄ ' : b.art === 'einnahme' ? '+ ' : '− ') + eur(b.betrag) })}</div>`;
+  return `<div class="row">${zeile({ a: 'bearbeiten', id: b.id, titel: esc(b.art === 'sparen' ? sparName(b) : b.titel || (b.art === 'ausgabe' ? br : 'Ohne Namen')), sub: teile.join(' · '), rechts: (imSparbuch || b.nurStand ? (b.richtung === 'raus' ? '− ' : '+ ') : b.art === 'umbuchung' || b.art === 'sparen' ? '⇄ ' : b.art === 'einnahme' ? '+ ' : '− ') + eur(b.betrag) })}</div>`;
 }
 const balken = (liste) => { const max = Math.max(...liste.map(x => x.s), 0.01); return `<div class="hbars">${liste.map(x => `<div class="hbar"><span class="nm">${esc(x.name)}</span><b class="amt">${eur(x.s)}</b><div class="prog"><i style="width:${(x.s / max * 100).toFixed(1)}%"></i></div></div>`).join('')}</div>`; };
 
@@ -616,6 +656,10 @@ function pruefPunkte(R) {
     titel: `„${esc(b.titel)}“: abgehoben?`, sub: `${tm(b.datum)} · steht als Einnahme`, betrag: eur(b.betrag),
     text: `War das <b>Geld vom Konto abgehoben</b>? Dann ist es keine Einnahme, und auf dem Konto ist ${eur(b.betrag)} weniger, als die App gerade zeigt.`,
     knoepfe: `<button class="btn" data-a="zu-abheben" data-id="${esc(b.id)}">Ja, abgehoben</button><button class="btn" data-a="kein-abheben" data-id="${esc(b.id)}">Nein, Einnahme</button>` }));
+  [...R.ein, ...R.aus].filter(istWieSparen).forEach(b => punkte.push({
+    titel: `„${esc(b.titel)}“: Sparbuch?`, sub: `${tm(b.datum)} · steht als ${b.art === 'einnahme' ? 'Einnahme' : 'Ausgabe'}`, betrag: eur(b.betrag),
+    text: b.art === 'einnahme' ? `Hast du das <b>vom Sparbuch genommen</b>? Dann ist es keine Einnahme, und auf dem Sparbuch ist ${eur(b.betrag)} weniger.` : `Hast du das <b>aufs Sparbuch gelegt</b>? Dann ist es keine Ausgabe, und auf dem Sparbuch ist ${eur(b.betrag)} mehr.`,
+    knoepfe: `<button class="btn" data-a="zu-sparen" data-id="${esc(b.id)}">Ja, Sparbuch</button><button class="btn" data-a="kein-sparen" data-id="${esc(b.id)}">Nein</button>` }));
   if (R.korrektur != null && Math.abs(R.korrektur) >= 0.01) punkte.push({
     titel: 'Unterschied', sub: `beim Abgleich am ${tm(R.abgleichTag)}`, betrag: eur(R.korrektur),
     text: `Es war ${R.korrektur < 0 ? 'weniger' : 'mehr'} Geld da, als die App gerechnet hat. Meist sind das ${R.korrektur < 0 ? 'Ausgaben' : 'Einnahmen'}, die nicht eingetragen wurden. Dein Kontostand und „übrig“ stimmen trotzdem, sie gehen vom echten Konto aus.`,
@@ -746,20 +790,33 @@ function monatsplan(R) {
       <div class="kv"><span class="k">Einnahmen</span><span class="amt">${eur(R.einGesamt)}</span></div>
       <div class="kv"><span class="k">Zahlungen</span><span class="amt">− ${eur(R.zahGesamt)}</span></div>
       <div class="kv"><span class="k">Alltag, bisher</span><span class="amt">− ${eur(R.alltag)}</span></div>
-      <div class="kv"><span class="k">Sparen</span><span class="amt">− ${eur(R.spar)}</span></div>
+      <div class="kv"><span class="k">${R.spar < 0 ? 'Vom Sparbuch' : 'Sparen'}</span><span class="amt">${R.spar < 0 ? '+' : '−'} ${eur(R.spar)}</span></div>
       ${R.uebertrag != null ? `<div class="kv"><span class="k">Rest vom letzten Zyklus</span><span class="amt">${eurS(R.uebertrag)}</span></div>
       ${R.korrektur != null && Math.abs(R.korrektur) >= 0.01 ? `<div class="kv"><span class="k">Unterschied beim Abgleich</span><span class="amt">${eurS(R.korrektur)}</span></div>` : ''}`
       : `<div class="kv"><span class="k">Geld zu Zyklusbeginn</span><span class="amt">${eurOderStrich(R.start)}</span></div>`}
       <div class="kv total"><span class="k">Übrig bis ${tm(R.E.zyklus.bis)}</span><span class="amt">${eurOderStrich(R.uebrig)}</span></div>
     </div>${R.start == null ? `<p class="small danger">Es fehlt noch der Kontostand: auf „Übersicht“ → „Abgleichen“.</p>` : ''}</section>`;
 }
+/* Sparbuch: Stand, dazugeben, wegnehmen, berichtigen, jede Bewegung antippbar */
+function sparKarte(R, alle) {
+  const stand = R.sparstand, ziel = R.E.sparziel, plan = R.E.sparbetrag;
+  const bew = S.buchungen.filter(b => b.art === 'sparen').sort((a, b) => b.datum.localeCompare(a.datum) || String(b.erstellt).localeCompare(String(a.erstellt)));
+  const zeigen = alle ? bew : bew.slice(0, 3);
+  return `<section class="card"><div class="card-h"><h2>${alle ? 'Stand' : 'Sparbuch'}</h2><b class="zahl amt ${stand < 0 ? 'danger' : ''}">${eurS(stand)}</b></div>
+    ${ziel > 0 ? `<div class="prog" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, stand / ziel * 100)).toFixed(1)}%"></i></div><p class="small muted">${stand >= ziel ? `Sparziel ${eur(ziel)} erreicht` : `Noch ${eur(r2(ziel - stand))} bis zum Sparziel ${eur(ziel)}`}</p>` : ''}
+    ${S.nurLesen ? '' : `<div class="btn-row"><button class="btn" data-a="spar-rein">Dazugeben</button><button class="btn" data-a="spar-raus">Wegnehmen</button></div>
+    <button class="btn" data-a="spar-stand">Stand oder Ziel ändern</button>`}
+    ${plan > 0 ? (R.sparOffen > 0 ? `<div class="rows"><div class="row">${zeile({ a: 'spar-plan', titel: `Noch ${eur(R.sparOffen)} zurücklegen`, sub: `geplant sind ${eur(plan)} pro Zyklus`, pfeil: true })}</div></div>` : `<p class="small ok">Die geplanten ${eur(plan)} sind in diesem Zyklus zurückgelegt.</p>`) : ''}
+    ${zeigen.length ? `<div><h3>${alle ? 'Alle Bewegungen' : 'Zuletzt'}</h3><div class="rows" style="margin:0">${zeigen.map(b => buchungZeile(b, { imSparbuch: true })).join('')}</div></div>` : alle ? '<p class="muted">Noch keine Bewegung. Was du dazugibst oder wegnimmst, steht dann hier.</p>' : ''}
+    ${bew.length > zeigen.length ? `<a class="link" href="#sparen">Alle ${bew.length} Bewegungen zeigen</a>` : ''}</section>`;
+}
+const sparen = R => seite('Sparbuch', 'Zählt nicht zu „Jetzt da“', ['budgets', 'Budgets']) + sparKarte(R, true);
 function budgets(R) {
   const E = R.E, lm = R.bereiche.find(b => b.ausWoche);
   const andere = R.bereiche.filter(b => !b.ausWoche), benutzt = andere.filter(b => b.ausgegeben > 0 || b.budget > 0).sort((a, b) => b.ausgegeben - a.ausgegeben), leer = andere.filter(b => !benutzt.includes(b));
   const prog = b => { const ueber = b.frei < 0; return `<div class="prog ${ueber ? 'over' : ''}"><i style="width:${Math.min(100, b.ausgegeben / b.budget * 100).toFixed(1)}%"></i></div>`; };
   const bereichZeile = b => `<div class="row">${zeile({ a: 'bereich-bearbeiten', id: b.id, titel: esc(b.name), sub: b.budget > 0 ? (b.frei < 0 ? `${eur(b.frei)} drüber` : `noch ${eur(b.frei)} von ${eur(b.budget)}`) : '', subCls: b.frei < 0 && b.budget > 0 ? 'danger' : '', rechts: eur(b.ausgegeben), extra: b.budget > 0 ? prog(b) : '', pfeil: true })}</div>`;
   const basis = S.mitErwartet ? R.uebrig : R.uebrigOhne;
-  const gespart = E.gespartVorher + (E.sparUeberwiesen ? E.sparbetrag : 0);
   const woche = x => `<div class="kv"><span class="k">${x.jetzt ? '<b style="color:var(--ink)">Diese Woche</b>' : `${tm(x.von)} – ${tm(x.bis)}`}<br><span class="small">${x.vorbei ? `${eur(x.ausgegeben)} von ${eur(x.betrag)} ausgegeben` : x.jetzt ? `bis ${tm(x.bis)}, schon ${eur(x.ausgegeben)} ausgegeben` : 'geplant'}</span></span><b class="amt ${x.vorbei && x.rest < 0 ? 'danger' : ''}">${x.vorbei ? eurS(x.rest) : eur(x.nochFrei)}</b></div>`;
   return seite('Budgets', `${tm(E.zyklus.von)} – ${tmj(E.zyklus.bis)} · ${restText(E)}`) + `
   ${lm ? `<section class="card"><div class="card-h"><h2>Einkaufen</h2><b class="zahl amt ${lm.frei < 0 ? 'danger' : ''}">${lm.frei < 0 ? '− ' : ''}${eur(lm.frei)}</b></div>
@@ -773,10 +830,7 @@ function budgets(R) {
     ${R.ohneBereich ? `<p class="small muted">Dazu ${eur(R.ohneBereich)} in gelöschten Bereichen.</p>` : ''}
     ${S.nurLesen ? '' : `<button class="btn" data-a="bereich-neu">Bereich hinzufügen</button>`}
     ${leer.length ? `<details class="how" data-d="leer"><summary>${leer.length} ohne Ausgaben</summary><div class="rows">${leer.map(bereichZeile).join('')}</div></details>` : ''}</section>
-  <section class="card"><div class="card-h"><h2>Sparen</h2><b class="amt">${eur(gespart)} gespart</b></div>
-    ${E.sparziel > 0 ? `<div class="prog" role="img" aria-label="Sparziel zu ${Math.round(Math.min(100, gespart / E.sparziel * 100))} Prozent erreicht"><i style="width:${Math.min(100, gespart / E.sparziel * 100).toFixed(1)}%"></i></div><p class="small muted">Sparziel ${eur(E.sparziel)}</p>` : ''}
-    <label class="f" for="sparbetrag">In diesem Zyklus zur Seite legen<span class="eurofeld"><input id="sparbetrag" inputmode="decimal" value="${amtIn(E.sparbetrag)}" data-a="sparbetrag" ${S.nurLesen ? 'disabled' : ''}></span></label>
-    <label class="check"><input type="checkbox" id="spar-ueberwiesen" data-a="spar-ueberwiesen" ${E.sparUeberwiesen ? 'checked' : ''} ${S.nurLesen ? 'disabled' : ''}><span>Schon aufs Sparkonto überwiesen</span></label></section>
+  ${sparKarte(R)}
   ${monatsplan(R)}
   <section class="card"><h2>Reicht es?</h2>
     ${basis == null ? '<p class="muted">Das sehe ich erst mit einem Kontostand: auf „Übersicht“ → „Abgleichen“.</p>' : R.puffer >= 0 ? `<p>Ja. Wenn alle Budgets aufgebraucht sind, bleiben noch <b class="amt">${eur(R.puffer)}</b>.</p>` : `<p class="danger">Nein. Für alle Budgets fehlen <b class="amt">${eur(R.puffer)}</b>.</p>`}
@@ -793,6 +847,7 @@ function mehr(R) {
     ${punkt('<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>', { href: '#monate', titel: 'Monate', sub: 'Jeder Monat mit allen Einträgen' })}</div></section>
   ${S.nurLesen ? '' : `<section class="card"><h2>Geld</h2><div class="rows">
     ${punkt('<path d="M7 7h13l-3-3M17 17H4l3 3"/>', { a: 'umbuchung-neu', titel: 'Abgehoben oder eingezahlt', sub: 'Vom Konto in die Geldbörse' })}
+    ${punkt('<path d="M4 10h16v10H4zM8 10V7a4 4 0 018 0v3M12 14v2"/>', { href: '#sparen', titel: 'Sparbuch', sub: eurS(R.sparstand) })}
     ${punkt('<path d="M4 9h16M4 15h16"/>', { a: 'abgleichen', titel: 'Kontostand abgleichen', sub: R.abgleichTag ? `zuletzt ${tagWort(R.abgleichTag)}` : 'noch nie' })}
     ${punkt('<path d="M5 12l5 5L20 7"/>', { a: 'abschluss-start', titel: 'Zyklus abschließen', sub: `endet am ${tmj(E.zyklus.bis)}` })}</div></section>
   <section class="card"><h2>Sicherung</h2><div class="rows">
@@ -800,7 +855,7 @@ function mehr(R) {
     ${punkt('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/>', { a: 'tabelle', titel: 'Tabelle für Excel' })}</div></section>`}
   <section class="card"><h2>Einstellungen</h2>
     <div class="f">Wer trägt an diesem Handy ein?${seg('von-wahl', [['p1', esc(E.namen.p1)], ['p2', esc(E.namen.p2)]], vonWahl())}</div>
-    <div class="rows">${punkt('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>', { href: '#einstellungen', titel: 'Namen, Zyklus, Sparziel', sub: 'und Sicherung einspielen' })}</div></section>`;
+    <div class="rows">${punkt('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>', { href: '#einstellungen', titel: 'Namen und Zyklus', sub: 'und Sicherung einspielen' })}</div></section>`;
 }
 function verlauf(R) {
   const tage = {};
@@ -852,8 +907,6 @@ function einstellungen(R) {
       <label class="f" for="e-p2">Name deiner Frau<input id="e-p2" type="text" value="${esc(E.namen.p2)}" ${dis}></label>
       <label class="f" for="e-von">Zyklus beginnt<input id="e-von" type="date" value="${E.zyklus.von}" ${dis}></label>
       <label class="f" for="e-bis">Zyklus endet<input id="e-bis" type="date" value="${E.zyklus.bis}" ${dis}></label></div>
-    <label class="f" for="e-ziel">Sparziel, insgesamt<span class="eurofeld"><input id="e-ziel" inputmode="decimal" value="${amtIn(E.sparziel)}" ${dis}></span></label>
-    <label class="f" for="e-vorher">Schon gespart, vor diesem Zyklus<span class="eurofeld"><input id="e-vorher" inputmode="decimal" value="${amtIn(E.gespartVorher)}" ${dis}></span></label>
     ${S.nurLesen ? '' : '<button class="btn primary" type="submit">Speichern</button>'}</form>
   ${R.jetzt == null && !S.nurLesen ? `<section class="card"><h2>Kontostand</h2><p class="muted">Trag einmal ein, was gerade auf dem Konto und in der Geldbörse ist. Ab dann rechnet die App mit.</p><button class="btn" data-a="abgleichen">Kontostand eintragen</button></section>` : ''}
   <section class="card"><h2>Sicherung einspielen</h2>
@@ -878,11 +931,11 @@ let vorherFokus = null, fensterGeaendert = false, zurueckZu = null;
 function oeffne(titel, html, onSubmit) {
   const v = $('#veil');
   const neu = v.hidden; if (neu) vorherFokus = document.activeElement;
-  fensterGeaendert = false; zurueckZu = null;
+  fensterGeaendert = false; zurueckZu = null; $('#toast').hidden = true;
   v.innerHTML = `<form class="sheet ${neu ? 'neu' : ''}" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t" novalidate><h2 id="sheet-t" tabindex="-1">${titel}</h2><button type="button" class="x" data-a="schliessen" aria-label="Schließen">${KREUZ}</button>${html}</form>`;
   v.hidden = false; document.documentElement.classList.add('offen');
   const form = $('#sheet');
-  form.addEventListener('input', () => { fensterGeaendert = true; });
+  form.addEventListener('input', ev => { fensterGeaendert = true; ev.target.closest('.eurofeld')?.classList.remove('vor'); });
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
     const fehler = $('#f-fehler'); if (fehler) fehler.hidden = true;
@@ -902,18 +955,36 @@ function schliesse() {
 const seg = (id, werte, aktiv) => `<div class="seg" role="group" id="${id}">${werte.map(([v, t]) => `<button type="button" data-seg="${id}" data-v="${esc(v)}" aria-pressed="${v === aktiv}">${t}</button>`).join('')}</div>`;
 const segWert = id => $(`#${id} [aria-pressed="true"]`)?.dataset.v;
 const segSetzen = (id, v) => document.querySelectorAll(`[data-seg="${id}"]`).forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v));
-const betragFeld = (id, text, wert, gross) => `<label class="f" for="${id}">${text}<span class="eurofeld ${gross ? 'gross' : ''}"><input id="${id}" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${amtIn(wert)}"></span></label>`;
+const betragFeld = (id, text, wert, gross) => `<label class="f" for="${id}">${text}<span class="eurofeld ${gross ? 'gross' : ''} ${amtIn(wert) ? 'vor' : ''}"><input id="${id}" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${amtIn(wert)}"></span></label>`;
 const LOESCHEN = '<button type="button" class="btn danger-btn leise" data-a="loeschen-frage">Löschen</button>';
 const fuss = (loeschen, text = 'Speichern') => `${loeschen ? LOESCHEN : ''}<div class="fuss"><p class="danger" id="f-fehler" role="alert" hidden></p><button type="submit" class="btn primary voll">${text}</button></div>`;
 /* Oben im Plus-Fenster: was ist passiert? */
-const artWahl = art => seg('f-art', [['ausgabe', 'Ausgabe'], ['einnahme', 'Einnahme'], ['umbuchung', 'Abgehoben']], art);
+const artWahl = art => seg('f-art', [['ausgabe', 'Ausgabe'], ['einnahme', 'Einnahme'], ['umbuchung', 'Abgehoben'], ['sparen', 'Sparen']], art);
 function artWechsel(form, plus) {
   if (!plus) return;
   form.addEventListener('seg', ev => { if (ev.target.id !== 'f-art') return; const betrag = parseEuro($('#f-betrag').value); eintragen(ev.detail, { betrag: betrag > 0 ? betrag : undefined }); });
 }
+/* Wann? Heute, gestern oder ein anderer Tag. Dazu der Hinweis, wenn der Tag vor dem letzten Abgleich liegt. */
+const abgleichTag = () => { const a = einst().abgleich; return a && a.am ? isoTag(new Date(a.am)) : null; };
+const datumFeld = d => `<input id="f-datum" type="date" value="${d}" aria-label="Datum">`;
+function wannFeld(d) {
+  const wahl = d === heute() ? 'heute' : d === plusTage(heute(), -1) ? 'gestern' : 'anders';
+  return `<div class="f">Wann?${seg('f-tag', [['heute', 'Heute'], ['gestern', 'Gestern'], ['anders', 'Anderer Tag']], wahl)}<div id="f-datum-wrap" ${wahl === 'anders' ? '' : 'hidden'}>${datumFeld(d)}</div></div>`;
+}
+const vorAbgleichHinweis = d => { const t = abgleichTag(); return t ? `<p class="small muted" id="f-vor-abgleich" ${d < t ? '' : 'hidden'}>Der Tag liegt vor dem letzten Abgleich am ${tm(t)}. Im Kontostand ist das Geld schon drin, „Jetzt da“ ändert sich deshalb nicht.</p>` : ''; };
+function wannVerdrahten(form) {
+  const pruefe = () => { const h = $('#f-vor-abgleich'); if (h) h.hidden = !($('#f-datum').value < abgleichTag()); };
+  $('#f-datum').addEventListener('change', pruefe);
+  form.addEventListener('seg', ev => {
+    if (ev.target.id !== 'f-tag') return;
+    $('#f-datum-wrap').hidden = ev.detail !== 'anders';
+    if (ev.detail !== 'anders') $('#f-datum').value = ev.detail === 'heute' ? heute() : plusTage(heute(), -1);
+    pruefe();
+  });
+}
 /* Das Plus unten in der Mitte */
 function eintragen(art = 'ausgabe', vorgabe = {}) {
-  return art === 'umbuchung' ? umbuchungFenster(null, { ...vorgabe, plus: true }) : buchungFenster(art, null, { ...vorgabe, erledigt: true, plus: true });
+  return art === 'umbuchung' ? umbuchungFenster(null, { ...vorgabe, plus: true }) : art === 'sparen' ? sparFenster(null, { ...vorgabe, plus: true }) : buchungFenster(art, null, { ...vorgabe, erledigt: true, plus: true });
 }
 
 function buchungFenster(art, b, vorgabe) {
@@ -922,13 +993,11 @@ function buchungFenster(art, b, vorgabe) {
   art = b.art;
   const alt = neu ? null : S.buchungen.find(x => x.id === b.id) || b;
   const aus = art === 'ausgabe', ein = art === 'einnahme';
-  const abgTag = E.abgleich && E.abgleich.am ? isoTag(new Date(E.abgleich.am)) : null;
+  const abgTag = abgleichTag();
   const titel = plus ? 'Eintragen' : { ausgabe: neu ? 'Neue Ausgabe' : 'Ausgabe ändern', zahlung: neu ? 'Neue Zahlung' : 'Zahlung ändern', einnahme: neu ? 'Neue Einnahme' : 'Einnahme ändern' }[art];
   const bs = bereiche(), bereich0 = bs.some(x => x.id === b.bereich) ? b.bereich : bs[0]?.id;
   const info = neu && art !== 'zahlung' ? titelInfo(art) : new Map();
   const oft = [...info.values()].filter(x => x.n >= 2).sort((x, y) => y.n - x.n || y.zuletzt.localeCompare(x.zuletzt)).slice(0, 6);
-  const gestern = plusTage(heute(), -1), tagWahl = b.datum === heute() ? 'heute' : b.datum === gestern ? 'gestern' : 'anders';
-  const datumFeld = `<input id="f-datum" type="date" value="${b.datum}" aria-label="Datum">`;
   oeffne(titel, `
     ${plus ? artWahl(art) : ''}
     ${betragFeld('f-betrag', 'Betrag', b.betrag, true)}
@@ -936,13 +1005,13 @@ function buchungFenster(art, b, vorgabe) {
     <label class="f" for="f-titel">${aus ? 'Wofür?' : ein ? 'Woher?' : 'Wofür?'}<input id="f-titel" type="text" list="f-vorschlaege" autocomplete="off" value="${esc(b.titel || '')}" placeholder="${aus ? 'z. B. Billa (kann leer bleiben)' : ein ? 'z. B. Lohn' : 'z. B. Strom'}">${info.size ? `<datalist id="f-vorschlaege">${[...info.values()].map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>` : ''}</label>
     ${aus ? `<label class="f" for="f-bereich">Bereich<select id="f-bereich">${bs.map(x => `<option value="${esc(x.id)}" ${x.id === bereich0 ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="__neu">+ Neuer Bereich …</option></select></label>` : ''}
     <div class="f">${ein ? 'Geht auf' : 'Bezahlt mit'}${seg('f-quelle', [['konto', ein ? 'Konto' : 'Karte / Konto'], ['bar', 'Bar']], b.quelle || 'konto')}</div>
-    ${art === 'zahlung' ? `<label class="f" for="f-datum">Fällig am${datumFeld}</label>` : `<div class="f">Wann?${seg('f-tag', [['heute', 'Heute'], ['gestern', 'Gestern'], ['anders', 'Anderer Tag']], tagWahl)}<div id="f-datum-wrap" ${tagWahl === 'anders' ? '' : 'hidden'}>${datumFeld}</div></div>`}
+    ${art === 'zahlung' ? `<label class="f" for="f-datum">Fällig am${datumFeld(b.datum)}</label>` : wannFeld(b.datum)}
     ${aus ? '' : `<label class="check"><input type="checkbox" id="f-erledigt" ${b.erledigt ? 'checked' : ''}><span>${ein ? 'Ist schon eingegangen' : 'Ist schon bezahlt'}</span></label>`}
     ${ein ? `<label class="check"><input type="checkbox" id="f-monatlich" ${b.monatlich ? 'checked' : ''}><span>Kommt jeden Monat wieder</span></label>` : ''}
     <div class="f">Wer?${seg('f-von', [['p1', esc(E.namen.p1)], ['p2', esc(E.namen.p2)]], b.von || vonWahl())}</div>
     ${b.vomVormonat ? '<p class="small warn-text">Der Betrag ist vom Vormonat übernommen. Bitte mit dem Lohnzettel vergleichen und speichern.</p>' : ''}
     ${b.fixId ? '<p class="small muted">Kommt aus den Fixkosten.</p>' : ''}
-    ${neu && abgTag ? `<p class="small muted" id="f-vor-abgleich" ${b.datum < abgTag ? '' : 'hidden'}>Der Tag liegt vor dem letzten Abgleich am ${tm(abgTag)}. Im Kontostand ist das Geld schon drin, „Jetzt da“ ändert sich deshalb nicht.</p>` : ''}
+    ${neu ? vorAbgleichHinweis(b.datum) : ''}
     ${fuss(!neu)}`, async () => {
       const betrag = parseEuro($('#f-betrag').value);
       if (!(betrag > 0)) return 'Bitte einen Betrag eintragen, z. B. 12,50.';
@@ -957,6 +1026,7 @@ function buchungFenster(art, b, vorgabe) {
       if (erledigt && neu && abgTag && datum < abgTag) { daten.erledigtAm = null; daten.nachgetragen = true; }
       if (!erledigt) daten.erledigtAm = null;
       if (neu) daten.erstellt = jetztIso();
+      if (neu || (aus && alt.zyklusVon)) { const zv = zyklusFuer(datum); if (zv) daten.zyklusVon = zv; else delete daten.zyklusVon; }
       const ref = neu ? S.db.collection('buchungen').doc() : S.db.doc('buchungen/' + b.id);
       const ok = await schreiben(() => ref.set(daten), `${neu ? 'Eingetragen' : 'Geändert'}: ${eur(betrag)}${t ? ' ' + t : ''}`, [[ref.path, neu ? null : stripMeta(alt)]]);
       if (ok) schliesse(); return ok ? '' : 'Nicht gespeichert. Bitte nochmal versuchen.';
@@ -974,15 +1044,7 @@ function buchungFenster(art, b, vorgabe) {
     form.querySelectorAll('.chip').forEach(k => k.classList.toggle('on', k === c));
     if (!$('#f-betrag').value) $('#f-betrag').focus();
   });
-  const vorAbgleich = () => { const h = $('#f-vor-abgleich'); if (h) h.hidden = !($('#f-datum').value < abgTag); };
-  $('#f-datum').addEventListener('change', vorAbgleich);
-  form.addEventListener('seg', ev => {
-    if (ev.target.id === 'f-tag') {
-      $('#f-datum-wrap').hidden = ev.detail !== 'anders';
-      if (ev.detail !== 'anders') $('#f-datum').value = ev.detail === 'heute' ? heute() : gestern;
-      vorAbgleich();
-    }
-  });
+  wannVerdrahten(form);
   if (aus) $('#f-bereich').addEventListener('change', e => {
     if (e.target.value !== '__neu') { selbst = true; return; }
     // Neuer Bereich mitten im Eintragen: danach (oder beim Abbrechen) geht es mit denselben Eingaben weiter
@@ -1017,6 +1079,66 @@ function umbuchungFenster(b, vorgabe) {
     });
   $('#sheet').dataset.loeschen = neu ? '' : 'buchungen/' + b.id;
   artWechsel($('#sheet'), plus);
+}
+
+/* Dazugeben oder wegnehmen */
+function sparFenster(b, vorgabe) {
+  const neu = !b, { plus, ...vor } = vorgabe || {};
+  b = b || { richtung: 'rein', datum: heute(), quelle: 'konto', ...vor };
+  const ohne = sparstand(b.id), nur = !!b.nurStand;
+  const woher = raus => raus ? 'Wohin kommt das Geld?' : 'Woher kommt das Geld?';
+  oeffne(plus ? 'Eintragen' : neu ? 'Sparbuch' : nur ? 'Stand geändert' : 'Sparen ändern', `
+    ${plus ? artWahl('sparen') : ''}
+    ${seg('f-richtung', nur ? [['rein', 'Mehr drauf'], ['raus', 'Weniger drauf']] : [['rein', 'Dazugeben'], ['raus', 'Wegnehmen']], b.richtung)}
+    ${betragFeld('f-betrag', 'Betrag', b.betrag, true)}
+    <div class="kv"><span class="k">Sparbuch danach</span><b class="amt" id="f-danach"></b></div>
+    ${nur ? '<p class="small muted">Ändert nur das Sparbuch. Konto und Bargeld bleiben gleich.</p>' : `<div class="f"><span id="f-woher">${woher(b.richtung === 'raus')}</span>${seg('f-quelle', [['konto', 'Konto'], ['bar', 'Bar']], b.quelle || 'konto')}</div>`}
+    ${wannFeld(b.datum)}
+    <label class="f" for="f-titel">Notiz (kann leer bleiben)<input id="f-titel" type="text" autocomplete="off" value="${esc(b.titel || '')}" placeholder="z. B. Urlaub"></label>
+    ${neu ? vorAbgleichHinweis(b.datum) : ''}
+    ${fuss(!neu)}`, async () => {
+      const betrag = parseEuro($('#f-betrag').value);
+      if (!(betrag > 0)) return 'Bitte einen Betrag eintragen, z. B. 100.';
+      const datum = $('#f-datum').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) return 'Bitte ein Datum wählen.';
+      if (datum > heute()) return 'Dieser Tag kommt erst. Bitte erst eintragen, wenn das Geld wirklich bewegt ist.';
+      const richtung = segWert('f-richtung') === 'raus' ? 'raus' : 'rein';
+      if (richtung === 'raus' && betrag > ohne) return `Auf dem Sparbuch sind laut App nur ${eurS(ohne)}. Stimmt das nicht, zuerst „Stand oder Ziel ändern“.`;
+      const vorTag = abgleichTag();
+      const daten = { ...stripMeta(b), art: 'sparen', richtung, betrag, datum, titel: $('#f-titel').value.trim(), quelle: segWert('f-quelle') || b.quelle || 'konto', von: b.von || vonWahl(), erledigt: true, geaendert: jetztIso() };
+      if (neu) {
+        daten.erstellt = jetztIso(); daten.erledigtAm = jetztIso();
+        if (vorTag && datum < vorTag) { daten.erledigtAm = null; daten.nachgetragen = true; }
+      }
+      if (neu || b.zyklusVon) { const zv = zyklusFuer(datum); if (zv) daten.zyklusVon = zv; else delete daten.zyklusVon; }
+      const ref = neu ? S.db.collection('buchungen').doc() : S.db.doc('buchungen/' + b.id);
+      const ok = await schreiben(() => ref.set(daten), neu ? `${richtung === 'raus' ? 'Vom Sparbuch genommen' : 'Zurückgelegt'}: ${eur(betrag)}` : 'Geändert', [[ref.path, neu ? null : stripMeta(b)]]);
+      if (ok) schliesse(); return ok ? '' : 'Nicht gespeichert. Bitte nochmal versuchen.';
+    });
+  const form = $('#sheet'); form.dataset.loeschen = neu ? '' : 'buchungen/' + b.id;
+  artWechsel(form, plus); wannVerdrahten(form);
+  const zeige = () => { const v = parseEuro($('#f-betrag').value) || 0, raus = segWert('f-richtung') === 'raus', d = r2(ohne + (raus ? -v : v)); $('#f-danach').textContent = eurS(d); $('#f-danach').classList.toggle('danger', d < 0); if ($('#f-woher')) $('#f-woher').textContent = woher(raus); };
+  form.addEventListener('input', zeige); form.addEventListener('seg', zeige); zeige();
+}
+/* Stand berichtigen, Ziel und Plan setzen */
+function sparStandFenster() {
+  const E = einst(), stand = sparstand();
+  oeffne('Sparbuch ändern', `
+    ${betragFeld('f-stand', 'Auf dem Sparbuch sind jetzt', Math.max(0, stand), true)}
+    <p class="small muted">Konto und Bargeld ändern sich dadurch nicht. Hast du Geld bewegt, nimm „Dazugeben“ oder „Wegnehmen“.</p>
+    ${betragFeld('f-ziel', 'Sparziel (leer = keines)', E.sparziel || '')}
+    ${betragFeld('f-plan', 'Jeden Zyklus zurücklegen (leer = nichts)', E.sparbetrag || '')}
+    ${fuss(false)}`, async () => {
+      const zahl = id => { const s = $(id).value.trim(); return s ? parseEuro(s) : 0; };
+      const soll = $('#f-stand').value.trim() ? parseEuro($('#f-stand').value) : NaN, ziel = zahl('#f-ziel'), plan = zahl('#f-plan');
+      if (!(soll >= 0)) return 'Bitte eintragen, was auf dem Sparbuch ist, z. B. 750.';
+      if (!(ziel >= 0) || !(plan >= 0)) return 'Bitte Beträge so schreiben: 100 oder 100,50.';
+      const diff = r2(soll - stand), snap = await einstRef().get(), alt = snap.exists ? snap.data() : null, ref = S.db.collection('buchungen').doc();
+      const ok = await schreiben(async () => {
+        if (diff) await ref.set({ art: 'sparen', nurStand: true, richtung: diff < 0 ? 'raus' : 'rein', betrag: Math.abs(diff), titel: '', datum: heute(), quelle: 'konto', von: vonWahl(), erledigt: true, erledigtAm: jetztIso(), erstellt: jetztIso(), geaendert: jetztIso() });
+        await einstRef().set({ ...(alt || {}), sparziel: ziel, sparbetrag: plan, geaendert: jetztIso() });
+      }, diff ? `Sparbuch: ${eurS(soll)}` : 'Gespeichert', [...(diff ? [[ref.path, null]] : []), ['haushalt/einstellungen', alt]]);
+      if (ok) schliesse(); return ok ? '' : 'Nicht gespeichert. Bitte nochmal versuchen.';
+    });
 }
 
 function fixFenster(f) {
@@ -1188,7 +1310,7 @@ async function zyklusAbschliessen({ ent = [], monatlich = null } = {}) {
     await S.db.collection('zyklen').doc().set({ von: E.zyklus.von, bis: E.zyklus.bis, einnahmen: r2(einErh), rechnungen: r2(zahBez), alltag: R.alltag, gespart: R.sparErledigt, endstand: endstand == null ? null : r2(endstand), endstandZyklusende: true, offenUebernommen: r2(mitZah), notiz: nMit ? `${nMit} offene Punkte in den neuen Zyklus mitgenommen` : '', geaendert: jetztIso() });
     const snap = await einstRef().get();
     const alt = snap.exists ? snap.data() : {};
-    await einstRef().set({ ...alt, zyklus: { von: neuVon, bis: neuBis }, gespartVorher: r2((Number(alt.gespartVorher) || 0) + R.sparErledigt), sparUeberwiesen: false, sparAm: null, geaendert: jetztIso() });
+    await einstRef().set({ ...alt, zyklus: { von: neuVon, bis: neuBis }, geaendert: jetztIso() });
     const E2 = { zyklus: { von: neuVon, bis: neuBis } };
     for (const f of S.fix) n += await fixInZyklus(f, E2, false);
     const gesehen = new Set();
@@ -1219,10 +1341,10 @@ async function tabelle() {
   if (!S.downloads) return;
   const bnamen = Object.fromEntries(bereiche().map(b => [b.id, b.name]));
   const zelle = v => { const t = String(v ?? ''); return /[";\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-  const art = { einnahme: 'Einnahme', zahlung: 'Zahlung', ausgabe: 'Alltag', umbuchung: 'Konto ↔ Bar' };
-  const status = b => b.art === 'umbuchung' ? (b.richtung === 'bar-konto' ? 'Bar → Konto' : 'Konto → Bar') : b.art === 'einnahme' ? (b.erledigt ? 'eingegangen' : 'erwartet') : b.art === 'zahlung' ? (b.erledigt ? 'bezahlt' : 'offen') : 'ausgegeben';
+  const art = { einnahme: 'Einnahme', zahlung: 'Zahlung', ausgabe: 'Alltag', umbuchung: 'Konto ↔ Bar', sparen: 'Sparbuch' };
+  const status = b => b.art === 'sparen' ? sparWeg(b) : b.art === 'umbuchung' ? (b.richtung === 'bar-konto' ? 'Bar → Konto' : 'Konto → Bar') : b.art === 'einnahme' ? (b.erledigt ? 'eingegangen' : 'erwartet') : b.art === 'zahlung' ? (b.erledigt ? 'bezahlt' : 'offen') : 'ausgegeben';
   const zeilen = [['Datum', 'Art', 'Bezeichnung', 'Bereich', 'Betrag (EUR)', 'Status', 'Bezahlt mit', 'Erfasst von']];
-  [...S.buchungen].sort((a, b) => a.datum.localeCompare(b.datum)).forEach(b => zeilen.push([tmj(b.datum), art[b.art] || b.art, b.titel || '', b.art === 'ausgabe' ? (bnamen[b.bereich] || '') : '', (b.art === 'einnahme' || b.art === 'umbuchung' ? 1 : -1) * r2(b.betrag), status(b), b.art === 'umbuchung' ? '' : b.quelle === 'bar' ? 'Bar' : 'Konto/Karte', b.von ? name(b.von) : '']));
+  [...S.buchungen].sort((a, b) => a.datum.localeCompare(b.datum)).forEach(b => zeilen.push([tmj(b.datum), art[b.art] || b.art, b.art === 'sparen' ? sparName(b) : b.titel || '', b.art === 'ausgabe' ? (bnamen[b.bereich] || '') : '', (b.art === 'einnahme' || b.art === 'umbuchung' || (b.art === 'sparen' && b.richtung === 'raus') ? 1 : -1) * r2(b.betrag), status(b), b.art === 'umbuchung' || b.art === 'sparen' ? '' : b.quelle === 'bar' ? 'Bar' : 'Konto/Karte', b.von ? name(b.von) : '']));
   const csv = '\ufeff' + zeilen.map(z => z.map((v, i) => i === 4 && typeof v === 'number' ? v.toFixed(2).replace('.', ',') : zelle(v)).join(';')).join('\r\n');
   try { await S.downloads.save({ filename: `haushaltsbuch-${heute()}.csv`, data: csv }); toast('Tabelle gespeichert'); }
   catch (e) { if (e?.code !== 'declined') toast('Herunterladen hat nicht geklappt.'); }
@@ -1241,11 +1363,12 @@ function importPruefen(inhalt) {
     if (!x || typeof x !== 'object' || !idOk(x.id) || !gueltig(x)) { uebersprungen++; return; }
     const { id, ...rest } = x; karte[`${sammlung}/${id}`] = rest;
   });
-  nimm('buchungen', d.buchungen, b => ['einnahme', 'zahlung', 'ausgabe', 'umbuchung'].includes(b.art) && typeof b.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.datum) && isFinite(Number(b.betrag)));
+  nimm('buchungen', d.buchungen, b => ['einnahme', 'zahlung', 'ausgabe', 'umbuchung', 'sparen'].includes(b.art) && typeof b.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.datum) && isFinite(Number(b.betrag)));
   nimm('fixkosten', d.fixkosten, f => typeof f.titel === 'string' && isFinite(Number(f.betrag)));
   nimm('bereiche', d.bereiche, b => typeof b.name === 'string');
   nimm('zyklen', d.zyklen, z => typeof z.von === 'string' && typeof z.bis === 'string');
   if (d.einstellungen && typeof d.einstellungen === 'object') karte['haushalt/einstellungen'] = d.einstellungen;
+  sparUmstellen(karte);
   const n = pre => Object.keys(karte).filter(k => k.startsWith(pre + '/')).length;
   const e = d.einstellungen || {};
   const text = `${n('buchungen')} Buchungen, ${n('fixkosten')} Fixkosten, ${n('bereiche')} eigene Bereiche, ${n('zyklen')} abgeschlossene Monate`
@@ -1283,10 +1406,17 @@ document.addEventListener('click', async ev => {
   const a = el.dataset.a; const id = el.dataset.id;
   if (el.matches('input[type="checkbox"]')) return;   // Häkchen laufen über "change"
   if (a === 'eintragen') return eintragen();
+  if (a === 'privat') {
+    S.privat = !S.privat; lsSet(PRIVAT, S.privat ? '1' : ''); document.activeElement?.blur(); render();
+    toast(S.privat ? 'Beträge ausgeblendet' : 'Beträge sichtbar'); return;
+  }
   if (a === 'zurueck') { $('#toast').hidden = true; return zurueckholen(); }
   if (a === 'pruef-alle') { S.pruefAlle = true; render(); return; }
   if (a === 'neu') return buchungFenster(el.dataset.art);
-  if (a === 'bearbeiten') { const b = S.buchungen.find(x => x.id === id); if (b) (b.art === 'umbuchung' ? umbuchungFenster(b) : buchungFenster(b.art, b)); return; }
+  if (a === 'bearbeiten') { const b = S.buchungen.find(x => x.id === id); if (b) (b.art === 'umbuchung' ? umbuchungFenster(b) : b.art === 'sparen' ? sparFenster(b) : buchungFenster(b.art, b)); return; }
+  if (a === 'spar-rein' || a === 'spar-raus') return sparFenster(null, { richtung: a.slice(5) });
+  if (a === 'spar-plan') return sparFenster(null, { betrag: rechnen().sparOffen });
+  if (a === 'spar-stand') return sparStandFenster();
   if (a === 'umbuchung-neu') return umbuchungFenster();
   if (a === 'abschluss-start') return abschlussFenster();
   if (a === 'nachtragen') { const R = rechnen(); const datum = R.abgleichTag ? plusTage(R.abgleichTag, -1) : heute(); return R.korrektur > 0 ? buchungFenster('einnahme', null, { datum, erledigt: true }) : buchungFenster('ausgabe', null, { datum, bereich: 'sonstiges' }); }
@@ -1324,6 +1454,13 @@ document.addEventListener('click', async ev => {
     await schreiben(() => S.db.doc('buchungen/' + id).set({ ...rest, art: 'umbuchung', richtung: 'konto-bar', titel: 'Geld abgehoben', erledigt: true, erledigtAm: b.erledigtAm || jetztIso(), geaendert: jetztIso() }), 'Zählt jetzt als abgehoben', vorher(id));
     return;
   }
+  if (a === 'zu-sparen') {
+    const b = S.buchungen.find(x => x.id === id); if (!b) return; el.disabled = true;
+    const { bereich, monatlich, vomVormonat, ...rest } = stripMeta(b);
+    await schreiben(() => S.db.doc('buchungen/' + id).set({ ...rest, art: 'sparen', richtung: b.art === 'einnahme' ? 'raus' : 'rein', geaendert: jetztIso() }), 'Steht jetzt beim Sparbuch', vorher(id));
+    return;
+  }
+  if (a === 'kein-sparen') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).update({ keinSparen: true, geaendert: jetztIso() }), 'Bleibt, wie es ist', vorher(id)); return; }
   if (a === 'kein-abheben') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).update({ keinAbheben: true, geaendert: jetztIso() }), 'Bleibt eine Einnahme', vorher(id)); return; }
   if (a === 'fix-neu') return fixFenster();
   if (a === 'fix-bearbeiten') { const f = S.fix.find(x => x.id === id); if (f) fixFenster(f); return; }
@@ -1380,22 +1517,14 @@ document.addEventListener('change', async ev => {
   }
   const a = el.dataset.a;
   if (a === 'erledigt') { el.disabled = true; await erledigtUmschalten(el.dataset.id, el.checked); return; }
-  if (a === 'spar-ueberwiesen') { await einstAendern({ sparUeberwiesen: el.checked, sparAm: el.checked ? jetztIso() : null }, el.checked ? 'Als überwiesen vermerkt' : 'Zurückgesetzt'); return; }
-  if (a === 'sparbetrag') {
-    const v = parseEuro(el.value); if (!(v >= 0)) { toast('Bitte einen Betrag eintragen, z. B. 500.'); return; }
-    el.blur(); await einstAendern({ sparbetrag: v }, 'Sparbetrag gespeichert'); return;
-  }
 });
 document.addEventListener('submit', async ev => {
   if (ev.target.id !== 'form-haushalt') return;
   ev.preventDefault();
   const von = $('#e-von').value, bis = $('#e-bis').value;
   if (!von || !bis || bis < von) return toast('Zyklus: „endet“ muss nach „beginnt“ liegen.');
-  const ziel = $('#e-ziel').value.trim() ? parseEuro($('#e-ziel').value) : 0;
-  const vorher = $('#e-vorher').value.trim() ? parseEuro($('#e-vorher').value) : 0;
-  if (!(ziel >= 0) || !(vorher >= 0)) return toast('Bitte Beträge so schreiben: 1234,56');
   document.activeElement?.blur();
-  await einstAendern({ namen: { p1: $('#e-p1').value.trim() || 'Person 1', p2: $('#e-p2').value.trim() || 'Person 2' }, zyklus: { von, bis }, sparziel: ziel, gespartVorher: vorher }, 'Einstellungen gespeichert');
+  await einstAendern({ namen: { p1: $('#e-p1').value.trim() || 'Person 1', p2: $('#e-p2').value.trim() || 'Person 2' }, zyklus: { von, bis } }, 'Einstellungen gespeichert');
 });
 document.addEventListener('focusout', () => { setTimeout(() => { if (S.renderOffen && !$('#main').contains(document.activeElement)) render(); }, 0); });
 window.addEventListener('hashchange', () => { if (!$('#veil').hidden) schliesse(); document.activeElement?.blur(); render(); window.scrollTo(0, 0); });
@@ -1410,7 +1539,7 @@ if (window.visualViewport) {
 const SPEICHER_KEY = 'haushaltsbuch_v1';
 function lokalerSpeicher() {
   let daten = {};
-  try { daten = JSON.parse(localStorage.getItem(SPEICHER_KEY) || '{}') || {}; } catch { daten = {}; }
+  try { daten = sparUmstellen(JSON.parse(localStorage.getItem(SPEICHER_KEY) || '{}') || {}); } catch { daten = {}; }
   const hoerer = new Set();
   const kopie = v => v == null ? v : JSON.parse(JSON.stringify(v));
   const melden = () => setTimeout(() => hoerer.forEach(f => f()), 0);
@@ -1440,7 +1569,7 @@ function lokalerSpeicher() {
   });
   const ersetzen = async neu => { const alt = daten; daten = kopie(neu); sichern(() => { daten = alt; }); };
   // Zweiter Tab offen? Dann dort die Änderungen übernehmen.
-  window.addEventListener('storage', e => { if (e.key === SPEICHER_KEY) { try { daten = JSON.parse(e.newValue || '{}') || {}; } catch { daten = {}; } melden(); } });
+  window.addEventListener('storage', e => { if (e.key === SPEICHER_KEY) { try { daten = sparUmstellen(JSON.parse(e.newValue || '{}') || {}); } catch { daten = {}; } melden(); } });
   return { doc, collection, ersetzen };
 }
 /* Datei an das Gerät geben: am iPhone über das Teilen-Menü („In Dateien sichern“), sonst als Download */
