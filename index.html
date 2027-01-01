@@ -160,6 +160,7 @@ button { font: inherit; cursor: pointer; color: inherit; }
 .btn.voll { width: 100%; }
 .banner .btn:not(.primary) { background: var(--surface); }
 .f > .small.muted { font-weight: 400; }
+.seg.eng { flex-wrap: nowrap; } .seg.eng > button { font-size: var(--fs-s); padding-inline: var(--s1); }
 .f.quer { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--s3); } .f.quer > .seg { flex: 0 1 75%; }
 .btn.leise { background: none; }
 .btn-row { display: flex; gap: var(--s2); flex-wrap: wrap; } .btn-row > .btn { flex: 1 1 auto; }
@@ -232,7 +233,7 @@ textarea { resize: vertical; }
     <div class="card"><h2>Haushaltsbuch wird geladen …</h2>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 16 · <span id="gespeichert">—</span></footer>
+  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 17 · <span id="gespeichert">—</span></footer>
 </div>
 <nav class="leiste" id="leiste" aria-label="Hauptmenü"><div class="innen">
   <a href="#uebersicht" data-t="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Übersicht</a>
@@ -262,7 +263,7 @@ const S = {
   geladen: { einst: false, buchungen: false, fix: false, bereiche: false, zyklen: false },
   mitErwartet: true, monat: null, renderOffen: false,
   voll: false,                // Speicher des Browsers voll: lesen und sichern geht, Neues nicht
-  wofuerAlles: false, wofuerLang: false,
+  wofuerAlles: false, wofuerLang: false, monatArt: '',
   privat: false, pruefAlle: false, importVorschau: null, importFehler: '',
 };
 
@@ -568,6 +569,7 @@ function toast(msg, zurueck) {
 const vorher = id => [['buchungen/' + id, stripMeta(S.buchungen.find(x => x.id === id))]];
 async function zurueckholen() {
   const liste = zurueckListe; if (!liste) return; zurueckListe = null;
+  if (liste === 'stand') return vorherHolen();
   await schreiben(async () => { for (const [p, d] of liste) { if (d) await S.db.doc(p).set(d); else await S.db.doc(p).delete(); } }, 'Zurückgenommen');
 }
 
@@ -904,7 +906,7 @@ function mehr(R) {
   return seite('Mehr') + `
   <section class="card"><h2>Nachsehen</h2><div class="rows">
     ${punkt('<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>', { href: '#verlauf', titel: 'Wohin ging mein Geld?', sub: 'Miete, Einkauf, Zigaretten …' })}
-    ${punkt('<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>', { href: '#monate', titel: 'Monate', sub: 'Jeder Monat mit allen Einträgen' })}</div></section>
+    ${punkt('<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>', { href: '#monate', titel: 'Monate', sub: 'Ansehen, korrigieren, löschen' })}</div></section>
   ${S.nurLesen ? '' : `<section class="card"><h2>Geld</h2><div class="rows">
     ${punkt('<path d="M7 7h13l-3-3M17 17H4l3 3"/>', { a: 'umbuchung-neu', titel: 'Abgehoben oder eingezahlt', sub: 'Vom Konto in die Geldbörse' })}
     ${punkt('<path d="M4 10h16v10H4zM8 10V7a4 4 0 018 0v3M12 14v2"/>', { href: '#sparen', titel: 'Sparbuch', sub: eurS(R.sparstand) })}
@@ -967,6 +969,55 @@ function verlauf(R) {
     ${personen.length > 1 ? `<details class="how" data-d="wer"><summary>Wer wie viel</summary>${balken(personen)}</details>` : ''}</section>
   ${Object.keys(tage).length ? `<section class="card"><h2>Tag für Tag</h2><div>${Object.entries(tage).map(([d, bs]) => `<div class="tag"><span>${tagWort(d)}</span><span class="amt">${eur(summe(bs))}</span></div><div class="rows" style="margin:0">${bs.map(b => buchungZeile(b, { mitTag: false })).join('')}</div>`).join('')}</div></section>` : ''}`;
 }
+/* ───────── Aufräumen: Monat löschen oder neu beginnen ─────────
+   Gelöscht werden nur Einträge aus der Zeit vor dem laufenden Zyklus. Kontostand, Sparbuch, Offenes, Fixkosten und Budgets bleiben gleich,
+   und der Stand davor wird aufgehoben. monat = 'JJJJ-MM', oder null für alles vor dem laufenden Zyklus. */
+function aufraeumPlan(monat) {
+  const von = einst().zyklus.von, laufend = b => b.datum >= von || b.zyklusVon === von;
+  const weg = S.buchungen.filter(b => !laufend(b) && (!monat || b.datum.slice(0, 7) === monat));
+  return { weg, offen: weg.filter(b => (b.art === 'zahlung' || b.art === 'einnahme') && !b.erledigt).length, zyklen: monat ? [] : S.zyklen.filter(z => z.bis < von), von };
+}
+async function aufraeumen(monat) {
+  const P = aufraeumPlan(monat), id = new Set(P.weg.map(b => b.id)), vorR = rechnen(), vorSpar = sparstand();
+  // Dieselbe Rechnung ohne die gelöschten Einträge: was dann fehlt, kommt fest in den Kontostand und ins Sparbuch
+  const alle = S.buchungen; let nachR, nachSpar;
+  try { S.buchungen = alle.filter(b => !id.has(b.id)); nachR = rechnen(); nachSpar = sparstand(); } finally { S.buchungen = alle; }
+  return schreiben(async () => {
+    const neu = S.db.stand(), e = { ...(neu['haushalt/einstellungen'] || {}) };
+    if (vorR.jetzt != null) e.abgleich = { ...e.abgleich, konto: r2(Number(e.abgleich.konto) + vorR.konto - nachR.konto), bar: r2(Number(e.abgleich.bar) + vorR.bar - nachR.bar) };
+    e.gespartVorher = r2((Number(e.gespartVorher) || 0) + vorSpar - nachSpar); e.geaendert = jetztIso();
+    P.weg.forEach(b => delete neu['buchungen/' + b.id]); P.zyklen.forEach(z => delete neu['zyklen/' + z.id]);
+    // Den Rest vom letzten Zyklus festhalten, er hängt sonst an gelöschten Nachträgen
+    const letzter = S.zyklen.find(z => z.bis === plusTage(P.von, -1) && typeof z.endstand === 'number'), k = letzter && 'zyklen/' + letzter.id;
+    if (k && neu[k]) neu[k] = { ...neu[k], endstand: vorR.uebertrag, endstandZyklusende: true, abgeschlossenAm: abschlussZeit(letzter), standAm: jetztIso() };
+    neu['haushalt/einstellungen'] = e;
+    await S.db.ersetzen(neu, 'loeschen');
+  }, `${P.weg.length} ${P.weg.length === 1 ? 'Eintrag' : 'Einträge'} gelöscht`, 'stand');
+}
+function aufraeumFenster(monat) {
+  const P = aufraeumPlan(monat), R = rechnen(), sp = sparstand(), teil = monat && plusTage(P.von, -1).slice(0, 7) === monat && P.von.slice(0, 7) === monat;
+  const zeile2 = (k, w) => `<div class="kv"><span class="k">${k}</span><span class="amt">${w}</span></div>`;
+  oeffne(monat ? `${monatName(monat)} löschen` : 'Neu beginnen', `
+    <p>${monat ? (teil ? `Gelöscht werden die Einträge bis ${tm(plusTage(P.von, -1))} Ab ${tm(P.von)} läuft der jetzige Zyklus, das bleibt.` : 'Alle Einträge aus diesem Monat werden gelöscht.') : `Alles vor dem ${tm(P.von)} wird gelöscht. Du fängst mit dem laufenden Zyklus neu an.`}</p>
+    <div><h3>Wird gelöscht</h3>${zeile2('Einträge', P.weg.length)}${P.zyklen.length ? zeile2('Abgeschlossene Zyklen', P.zyklen.length) : ''}${P.offen ? `<p class="small warn-text">${P.offen === 1 ? 'Einer davon ist' : `${P.offen} davon sind`} noch offen.</p>` : ''}</div>
+    <div><h3>Bleibt genau gleich</h3>${R.jetzt == null ? '' : zeile2('Jetzt da', eurS(R.jetzt))}${zeile2('Sparbuch', eurS(sp))}${zeile2('Offene Zahlungen', eur(R.zahOffen))}<p class="small muted">Auch Fixkosten und Budgets bleiben. „Wohin ging mein Geld?“ zeigt das Gelöschte nicht mehr.</p></div>
+    <p class="small muted">Der Stand von jetzt wird aufgehoben und lässt sich zurückholen, bis du wieder etwas löschst oder einspielst. Sicherer ist zuerst eine Sicherung.</p>
+    <button type="button" class="btn" data-a="sicherung">Zuerst Sicherung herunterladen</button>
+    <div class="fuss"><p class="danger" id="f-fehler" role="alert" hidden></p><button type="submit" class="btn danger-btn voll">Ja, ${P.weg.length} ${P.weg.length === 1 ? 'Eintrag' : 'Einträge'} löschen</button></div>`, async () => {
+      const ok = await aufraeumen(monat); if (ok) { S.monat = null; S.monatArt = ''; schliesse(); } return ok ? '' : 'Nicht gelöscht. Es ist alles wie vorher.';
+    });
+}
+/* Der Stand vor dem letzten Löschen oder Einspielen */
+async function vorherHolen() {
+  const alt = S.db.vorherStand(); if (!alt) return false;
+  const ok = await schreiben(async () => S.db.ersetzen(alt.daten, 'zurueck'));
+  if (ok) { toast('Stand zurückgeholt'); location.hash = '#uebersicht'; } return ok;
+}
+function vorherKarte() {
+  const alt = S.db && !S.nurLesen ? S.db.vorherStand() : null; if (!alt) return '';
+  const was = alt.grund === 'loeschen' ? 'Stand vor dem Löschen' : alt.grund === 'zurueck' ? 'Stand vor dem Zurückholen' : 'Stand vor dem Einspielen';
+  return `<section class="card"><h2>${was}</h2><p class="muted">Aufgehoben am ${zeitpunkt(alt.am)}, mit ${Object.keys(alt.daten).filter(k => k.startsWith('buchungen/')).length} Einträgen. Beim Zurückholen wird getauscht: Was seitdem dazukam, ist dann hier aufgehoben.</p><button class="btn" data-a="vorher-holen">Diesen Stand zurückholen</button></section>`;
+}
 function monate(R) {
   const E = R.E; const jm = heute().slice(0, 7);
   const set = new Set();
@@ -980,23 +1031,30 @@ function monate(R) {
   const erh = art('einnahme', true), erw = art('einnahme', false), bez = art('zahlung', true), off = art('zahlung', false), all = art('ausgabe');
   const diff = r2(erh - bez - all);
   const zyk = [...S.zyklen].sort((a, b) => String(b.von).localeCompare(String(a.von)));
+  const ARTEN = [['', 'Alle'], ['einnahme', 'Einnahmen'], ['zahlung', 'Zahlungen'], ['ausgabe', 'Alltag']], nur = S.monatArt || '';
+  const gezeigt = nur ? bs.filter(b => b.art === nur).sort((a, b) => b.betrag - a.betrag) : bs;
+  const P = aufraeumPlan(S.monat), A = aufraeumPlan(null);
+  const summenZeile = (art, titel, wert) => `<div class="row">${zeile({ a: 'monat-art', id: art, titel, rechts: wert, pfeil: true })}</div>`;
   return seite('Monate', 'Kalendermonat, nach Datum der Einträge', ['mehr', 'Mehr']) + `
   <div class="chips" role="group" aria-label="Monat wählen">${liste.map(ym => `<button class="chip ${ym === S.monat ? 'on' : ''}" aria-pressed="${ym === S.monat}" data-a="monat" data-m="${ym}">${monatName(ym)}</button>`).join('')}</div>
   <section class="card"><h2>${monatName(S.monat)}</h2><div>
-      <div class="kv"><span class="k">Einnahmen</span><span class="amt">${eur(erh)}</span></div>
-      <div class="kv"><span class="k">Zahlungen</span><span class="amt">− ${eur(bez)}</span></div>
-      <div class="kv"><span class="k">Alltag</span><span class="amt">− ${eur(all)}</span></div>
+      <div class="rows">${summenZeile('einnahme', 'Einnahmen', eur(erh))}${summenZeile('zahlung', 'Zahlungen', '− ' + eur(bez))}${summenZeile('ausgabe', 'Alltag', '− ' + eur(all))}</div>
       <div class="kv total"><span class="k">Unterschied</span><span class="amt ${diff < 0 ? 'danger' : ''}">${eurS(diff)}</span></div></div>
     ${erw || off ? `<p class="small muted">Noch nicht dabei: ${[off ? `${eur(off)} offene Zahlungen` : '', erw ? `${eur(erw)} erwartete Einnahmen` : ''].filter(Boolean).join(' und ')}.</p>` : ''}</section>
-  <section class="card"><div class="card-h"><h2>Einträge</h2><span class="muted small">${bs.length}</span></div>
-    ${bs.length ? `<div class="rows">${bs.map(b => buchungZeile(b)).join('')}</div>` : '<p class="muted">Keine Einträge in diesem Monat.</p>'}</section>
+  <section class="card" id="monat-liste"><div class="card-h"><h2>Einträge</h2><span class="muted small">${gezeigt.length}</span></div>
+    <div class="seg eng" role="group" aria-label="Was zeigen?">${ARTEN.map(([v, t]) => `<button type="button" data-a="monat-filter" data-v="${v}" aria-pressed="${v === nur}">${t}</button>`).join('')}</div>
+    ${gezeigt.length ? `<p class="small muted">Stimmt etwas nicht? Antippen zum Ändern oder Löschen.${nur ? ' Die größten stehen oben.' : ''}</p><div class="rows">${gezeigt.map(b => buchungZeile(b)).join('')}</div>` : '<p class="muted">Keine Einträge.</p>'}</section>
   <section class="card"><h2>Abgeschlossene Zyklen</h2>
     ${zyk.length ? `<div class="rows">${zyk.map(z => `<div class="row">${zeile({ a: 'zyklus-bearbeiten', id: z.id, titel: `${tm(z.von)} – ${tmj(z.bis)}`, sub: `Einnahmen ${eurOderStrich(z.einnahmen)} · Zahlungen ${eurOderStrich(z.rechnungen)} · Alltag ${eurOderStrich(z.alltag)}`, rechts: eurOderStrich(z.endstand), rechtsSub: 'Rest', pfeil: true })}</div>`).join('')}</div>` : '<p class="muted">Noch keine.</p>'}
-    ${S.nurLesen ? '' : `<button class="btn" data-a="neu-zyklus">Früheren Monat nachtragen</button>`}</section>`;
+    ${S.nurLesen ? '' : `<button class="btn" data-a="neu-zyklus">Früheren Monat nachtragen</button>`}</section>
+  ${S.nurLesen || !(A.weg.length || A.zyklen.length) ? '' : `<section class="card"><h2>Aufräumen</h2><p class="muted">Kontostand, Sparbuch und Offenes bleiben dabei gleich.</p>
+    ${P.weg.length ? `<button class="btn danger-btn" data-a="monat-loeschen">${monatName(S.monat)} löschen</button>` : `<p class="small muted">${monatName(S.monat)} gehört zum laufenden Zyklus. Einzelne Einträge kannst du oben antippen und löschen.</p>`}
+    <button class="btn danger-btn" data-a="neu-beginnen">Neu beginnen: alles vor ${tm(A.von)} löschen</button></section>`}
+  ${vorherKarte()}`;
 }
 function einstellungen(R) {
   const E = R.E; const dis = S.nurLesen ? 'disabled' : '';
-  const v = S.importVorschau, alt = S.db && !S.nurLesen ? S.db.vorherStand() : null;
+  const v = S.importVorschau;
   return seite('Einstellungen', '', ['mehr', 'Mehr']) + `
   <form class="card" id="form-haushalt"><h2>Haushalt</h2>
     <div class="grid2"><label class="f" for="e-p1">Dein Name<input id="e-p1" type="text" value="${esc(E.namen.p1)}" ${dis}></label>
@@ -1015,7 +1073,7 @@ function einstellungen(R) {
         <label class="btn" for="import-datei">Datei auswählen</label><input type="file" id="import-datei" class="vh" accept=".json,application/json,text/plain">
         <details class="how" data-d="import"><summary>Oder als Text einfügen</summary><label class="f" for="import-text">Lange tippen, dann „Einsetzen“<textarea id="import-text" rows="4"></textarea></label><button class="btn voll" style="margin-top:12px" data-a="import-text">Text prüfen</button></details>`}
     ${S.importFehler ? `<p class="danger">${esc(S.importFehler)}</p>` : ''}</section>
-  ${alt && !v ? `<section class="card"><h2>Stand vor dem Einspielen</h2><p class="muted">Aufgehoben am ${zeitpunkt(alt.am)}, mit ${Object.keys(alt.daten).filter(k => k.startsWith('buchungen/')).length} Buchungen. Beim Zurückholen wird getauscht: Der Stand von jetzt ist dann hier aufgehoben.</p><button class="btn" data-a="vorher-holen">Diesen Stand zurückholen</button></section>` : ''}`;
+  ${v ? '' : vorherKarte()}`;
 }
 function naechstesEnde(E) {
   const von = ausIso(plusTage(E.zyklus.bis, 1));
@@ -1658,6 +1716,13 @@ document.addEventListener('click', async ev => {
   if (a === 'wofuer-zyklus' || a === 'wofuer-alles') return wofuerFenster(id, a === 'wofuer-alles');
   if (a === 'wofuer-zeit') { S.wofuerAlles = !!el.dataset.v; S.wofuerLang = false; render(); return; }
   if (a === 'wofuer-lang') { S.wofuerLang = true; render(); return; }
+  if (a === 'monat-filter' || a === 'monat-art') {
+    S.monatArt = a === 'monat-art' ? id : el.dataset.v; render();
+    if (a === 'monat-art') $('#monat-liste').scrollIntoView({ block: 'start' });
+    return;
+  }
+  if (a === 'monat-loeschen') return aufraeumFenster(S.monat);
+  if (a === 'neu-beginnen') return aufraeumFenster(null);
   if (a === 'monat') { S.monat = el.dataset.m; render(); return; }
   if (a === 'erwartet') { S.mitErwartet = !!el.dataset.v; render(); return; }
   if (a === 'schliessen') { const z = zurueckZu; if (z) return z(); return schliesse(); }
@@ -1667,8 +1732,7 @@ document.addEventListener('click', async ev => {
   if (a === 'sicherung') return sicherung();
   if (a === 'tabelle') return tabelle();
   if (a === 'vorher-holen') {
-    const alt = S.db.vorherStand(); if (!alt) return; el.disabled = true;
-    if (await schreiben(async () => S.db.ersetzen(alt.daten))) { toast('Stand zurückgeholt'); location.hash = '#uebersicht'; } else render();
+    el.disabled = true; if (!await vorherHolen()) render();
     return;
   }
   if (a === 'import-nein') { S.importVorschau = null; render(); return; }
@@ -1730,7 +1794,7 @@ if (window.visualViewport) {
 /* ───────── Speicher auf diesem Gerät ─────────
    Gleiche Schnittstelle wie vorher (doc/collection/onSnapshot), aber alles bleibt im Browser. */
 const SPEICHER_KEY = 'haushaltsbuch_v1';
-const VORHER_KEY = 'haushaltsbuch_v1_vorher';   // der Stand vor dem letzten Einspielen einer Sicherung
+const VORHER_KEY = 'haushaltsbuch_v1_vorher';   // der Stand vor dem letzten Einspielen oder Löschen
 function lokalerSpeicher() {
   let daten = {};
   try { daten = sparUmstellen(JSON.parse(localStorage.getItem(SPEICHER_KEY) || '{}') || {}); } catch { daten = {}; }
@@ -1779,14 +1843,14 @@ function lokalerSpeicher() {
     },
   });
   /* Alles ersetzen. Der bisherige Stand wird vorher weggelegt; geht das nicht, wird nichts ersetzt. */
-  const ersetzen = async neu => {
-    try { localStorage.setItem(VORHER_KEY, JSON.stringify({ am: new Date().toISOString(), daten })); } catch { throw { code: 'quota_exceeded' }; }
+  const ersetzen = async (neu, grund = 'einspielen') => {
+    try { localStorage.setItem(VORHER_KEY, JSON.stringify({ am: new Date().toISOString(), grund, daten })); } catch { throw { code: 'quota_exceeded' }; }
     ersetzt = true; daten = kopie(neu);
   };
   const vorherStand = () => { try { const v = JSON.parse(localStorage.getItem(VORHER_KEY) || 'null'); return v && v.daten && typeof v.daten === 'object' ? v : null; } catch { return null; } };
   // Zweiter Tab offen? Dann dort die Änderungen übernehmen.
   window.addEventListener('storage', e => { if (e.key === SPEICHER_KEY) { try { daten = sparUmstellen(JSON.parse(e.newValue || '{}') || {}); } catch { daten = {}; } melden(); } });
-  return { doc, collection, ersetzen, alles, vorherStand, hatDaten: () => Object.keys(daten).length > 0 };
+  return { doc, collection, ersetzen, alles, vorherStand, stand: () => kopie(daten), hatDaten: () => Object.keys(daten).length > 0 };
 }
 /* Datei an das Gerät geben: am iPhone über das Teilen-Menü („In Dateien sichern“), sonst als Download */
 const geraetDownloads = {
