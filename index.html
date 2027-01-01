@@ -20,6 +20,7 @@
 <style>
 /* ───────── Gestaltungsregeln ─────────
    Schrift: 5 Größen (15 Nebentext · 17 Text · 20 Überschrift · 26 Seitentitel · 30 Beträge), dazu 12 nur in der Leiste unten.
+   Dazu 40 nur für die eine Zahl ganz oben auf der Übersicht.
    Abstand: 4 · 8 · 12 · 16 · 24.   Ecken: 12 Felder/Knöpfe · 16 Karten/Fenster · rund.
    Alles zum Antippen ist mindestens 48 hoch (--tipp).
    Pro Ansicht höchstens EIN voller grüner Knopf. Rot nur für „drüber“, „überfällig“ und Löschen.
@@ -118,7 +119,17 @@ button { font: inherit; cursor: pointer; color: inherit; }
 .check { display: flex; align-items: center; gap: var(--s3); min-height: var(--tipp); cursor: pointer; }
 
 /* Beträge */
-.hero { gap: 0; }
+.hero { gap: var(--s3); }
+.haupt { display: flex; flex-direction: column; gap: var(--s1); }
+.haupt .k { font-weight: 600; }
+.haupt .z { font-family: var(--font-display); font-weight: 700; font-size: 40px; line-height: 1.1; color: var(--accent); }
+.haupt .z small { font-family: var(--font-body); font-size: var(--fs-m); font-weight: 600; }
+.haupt .z.danger { color: var(--danger); }
+.haupt .n { font-size: var(--fs-s); color: var(--muted); } .haupt .z.danger + .n { color: var(--ink); font-weight: 600; }
+.hero > details.how { margin-top: calc(var(--s2) * -1); }
+.weg { border-top: 1px solid var(--line); padding-top: var(--s3); }
+.weg .kv .k small { display: block; font-size: var(--fs-s); }
+.weg .kv:first-child .k { color: var(--ink); }
 .hz { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
 .hz:first-child { border-top: 0; padding-top: 0; }
 .hz .k { font-weight: 600; }
@@ -217,7 +228,7 @@ textarea { resize: vertical; }
     <div class="card"><h2>Haushaltsbuch wird geladen …</h2>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 11 · <span id="gespeichert">—</span></footer>
+  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 12 · <span id="gespeichert">—</span></footer>
 </div>
 <nav class="leiste" id="leiste" aria-label="Hauptmenü"><div class="innen">
   <a href="#uebersicht" data-t="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Übersicht</a>
@@ -710,15 +721,25 @@ function abschlussHinweis(R) {
   if (rest > 0) return `<div class="banner info"><p><b>Der Zyklus endet am ${tm(R.E.zyklus.bis)}</b> Trag bis dahin normal weiter ein. Dann erscheint hier der Knopf zum Abschließen.</p></div>`;
   return `<div class="banner ${rest < 0 ? '' : 'info'}"><p><b>${rest < 0 ? `Der Zyklus ist seit ${tm(R.E.zyklus.bis)} zu Ende.` : 'Heute endet der Zyklus.'}</b> Beim Abschließen wird dein Rest übertragen, Fixkosten und Lohn stehen für den neuen Monat bereit.</p><button class="btn primary" data-a="abschluss-start">Jetzt abschließen</button></div>`;
 }
-const rechenweg = R => `<div class="kv"><span class="k">Jetzt da</span><span class="amt">${eurOderStrich(R.jetzt)}</span></div>
-  <div class="kv"><span class="k">+ kommt noch</span><span class="amt">${eur(R.einOffen)}</span></div>
+/* Der Rechenweg steht offen da: vom Geld, das da ist, bis zu dem, was übrig bleibt */
+const rechenweg = R => `<div class="weg"><div class="kv"><span class="k">Jetzt da<small class="muted amt">Konto ${eurS(R.konto)} · Bar ${eurS(R.bar)}</small></span><span class="amt">${eurOderStrich(R.jetzt)}</span></div>
+  ${R.einOffen > 0 ? `<div class="kv"><span class="k">+ kommt noch</span><span class="amt">${eur(R.einOffen)}</span></div>` : ''}
   <div class="kv"><span class="k">− offene Zahlungen</span><span class="amt">${eur(R.zahOffen)}</span></div>
-  <div class="kv"><span class="k">− noch zu sparen</span><span class="amt">${eur(R.sparOffen)}</span></div>
-  <div class="kv total"><span class="k">= Übrig</span><span class="amt">${eurOderStrich(R.uebrig)}</span></div>
-  ${R.lmFrei > 0 && R.E.wochenbudget > 0 && R.tageRest > 0 && R.uebrig != null ? `<h3 style="padding-top:16px">Für Einkäufe</h3>
-  <div class="kv"><span class="k">Budget, noch frei</span><span class="amt">${eur(R.lmFrei)}</span></div>
+  ${R.sparOffen > 0 ? `<div class="kv"><span class="k">− noch zu sparen</span><span class="amt">${eur(R.sparOffen)}</span></div>` : ''}
+  <div class="kv total"><span class="k">= Übrig bis ${tm(R.E.zyklus.bis)}</span><span class="amt ${R.uebrig < 0 ? 'danger' : ''}">${eurOderStrich(R.uebrig)}</span></div></div>`;
+/* Ganz oben eine einzige große Zahl: was pro Tag fürs Einkaufen da ist. Ohne Einkaufsbudget: was übrig ist. */
+function hauptzahl(R) {
+  const bis = tm(R.E.zyklus.bis), z = (k, zahl, n, rot) => `<div class="haupt"><span class="k">${k}</span><b class="z amt ${rot ? 'danger' : ''}">${zahl}</b><span class="n">${n}</span></div>`;
+  if (R.jetzt == null) return z('Jetzt da', '—', 'Noch kein Kontostand. Tippe auf „Abgleichen“.');
+  const fehlt = R.uebrig < 0 ? `Für die Zahlungen bis ${bis} fehlen ${eur(R.uebrig)}` : '';
+  if (R.lmFrei == null || !(R.E.wochenbudget > 0) || R.tageRest < 1) return z(`Übrig bis ${bis}`, eurS(R.uebrig), fehlt || 'nach allen Zahlungen und dem Sparen', R.uebrig < 0);
+  if (R.lmFrei <= 0) return z('Für Einkäufe', eurS(R.lmFrei), fehlt || 'Das Einkaufsbudget ist aufgebraucht', true);
+  if (R.einkaufGeld <= 0) return z('Für Einkäufe', `${eur(0)} <small>pro Tag</small>`, fehlt || 'Nach den Zahlungen bleibt nichts übrig', true);
+  return z('Für Einkäufe', `${eur(R.proTag)} <small>pro Tag</small>`, `noch ${eur(R.einkaufGeld)} bis ${bis}${R.einkaufFehlt > 0 ? ` · Plan ${eur(R.lmFrei)}` : ''}`);
+}
+const einkaufweg = R => R.lmFrei > 0 && R.E.wochenbudget > 0 && R.tageRest > 0 && R.uebrig != null ? `<div class="kv"><span class="k">Einkaufsbudget, noch frei</span><span class="amt">${eur(R.lmFrei)}</span></div>
   <div class="kv"><span class="k">höchstens, was übrig ist</span><span class="amt">${eur(R.einkaufGeld)}</span></div>
-  <div class="kv total"><span class="k">÷ ${R.tageRest} ${R.tageRest === 1 ? 'Tag' : 'Tage'} = pro Tag</span><span class="amt">${eur(R.proTag)}</span></div>` : ''}`;
+  <div class="kv total"><span class="k">÷ ${R.tageRest} ${R.tageRest === 1 ? 'Tag' : 'Tage'} = pro Tag</span><span class="amt">${eur(R.proTag)}</span></div>` : '';
 
 /* ───────── Übersicht ───────── */
 function uebersicht(R) {
@@ -726,18 +747,12 @@ function uebersicht(R) {
   const offen = [...R.zah, ...R.ein].filter(b => !b.erledigt).sort((a, b) => a.datum.localeCompare(b.datum));
   const inWoche = offen.filter(b => b.datum <= bald), naechste = (inWoche.length ? inWoche : offen).slice(0, 5);
   const zuletzt = S.buchungen.filter(b => b.erledigt && b.art !== 'zahlung').sort((a, b) => String(b.erstellt || b.datum).localeCompare(String(a.erstellt || a.datum))).slice(0, 4);
-  const einkauf = R.lmFrei == null || !(E.wochenbudget > 0) || R.tageRest < 1 ? '' : R.lmFrei > 0
-    ? `<div class="hz"><span class="k">Für Einkäufe</span><b class="z kl amt ${R.einkaufGeld > 0 ? '' : 'danger'}">${eur(R.proTag)} pro Tag</b><span class="n">${R.einkaufGeld > 0 ? `noch ${eur(R.einkaufGeld)} bis ${tm(E.zyklus.bis)}` : 'Dafür ist gerade nichts übrig.'}${R.einkaufFehlt > 0 ? ` Für die geplanten ${eur(R.lmFrei)} fehlen ${eur(R.einkaufFehlt)}` : ''}</span></div>`
-    : `<div class="hz"><span class="k">Für Einkäufe</span><b class="z kl danger amt">− ${eur(R.lmFrei)}</b><span class="n">Das Einkaufsbudget ist überzogen.</span></div>`;
   return `
   <section class="card hero" aria-label="Kontostand">
-    <div class="hz"><span class="k">Jetzt da</span><b class="z amt">${eurOderStrich(R.jetzt)}</b>
-      <span class="n amt">${R.jetzt == null ? 'Noch kein Kontostand eingetragen' : `Konto ${eurS(R.konto)} · Bar ${eurS(R.bar)}`}</span></div>
-    <div class="hz"><span class="k">Übrig bis ${tm(E.zyklus.bis)}</span><b class="z amt ${R.uebrig != null && R.uebrig < 0 ? 'danger' : 'acc'}">${eurOderStrich(R.uebrig)}</b>
-      <span class="n">nach allen Zahlungen und dem Sparen${R.einOffen > 0 ? `. ${eur(R.einOffen)} davon kommen erst noch` : ''}</span></div>
-    ${einkauf}
+    ${hauptzahl(R)}
+    ${R.jetzt == null ? '' : rechenweg(R)}
     ${S.nurLesen ? '' : `<div class="btn-row"><button class="btn" data-a="umbuchung-neu">Geld abgehoben</button><button class="btn" data-a="abgleichen">Abgleichen</button></div>`}
-    <details class="how" data-d="hero"><summary>So wird gerechnet</summary><div>${rechenweg(R)}${R.uebertrag != null ? `<p class="small muted" style="padding-top:8px">Gestartet mit ${eurS(R.uebertrag)} Rest aus dem letzten Zyklus.</p>` : ''}</div></details>
+    ${einkaufweg(R) || R.uebertrag != null ? `<details class="how" data-d="hero"><summary>So kommt „pro Tag“ zustande</summary><div>${einkaufweg(R)}${R.uebertrag != null ? `<p class="small muted" style="padding-top:8px">Gestartet mit ${eurS(R.uebertrag)} Rest aus dem letzten Zyklus.</p>` : ''}</div></details>` : ''}
   </section>
   ${abschlussHinweis(R)}
   <section class="card"><div class="card-h"><h2>Als Nächstes</h2>${offen.length ? `<span class="muted small amt">${eur(R.zahOffen)} offen</span>` : ''}</div>
