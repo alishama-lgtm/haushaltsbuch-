@@ -149,6 +149,7 @@ button { font: inherit; cursor: pointer; color: inherit; }
 .hbar { display: grid; grid-template-columns: 1fr auto; gap: var(--s1) var(--s3); font-size: var(--fs-s); }
 .hbar .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hbar .prog { grid-column: 1 / -1; height: 8px; }
+.wofuer .zeile .r { min-width: 6.4em; }   /* gleich breite Balken, sonst kann man sie nicht vergleichen */
 
 /* Knöpfe */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: var(--tipp); padding: var(--s2) var(--s4); border: 0; border-radius: var(--r1); background: var(--accent-soft); color: var(--accent); font-weight: 600; text-decoration: none; text-align: center; line-height: 1.25; }
@@ -261,6 +262,7 @@ const S = {
   geladen: { einst: false, buchungen: false, fix: false, bereiche: false, zyklen: false },
   mitErwartet: true, monat: null, renderOffen: false,
   voll: false,                // Speicher des Browsers voll: lesen und sichern geht, Neues nicht
+  wofuerAlles: false, wofuerLang: false,
   privat: false, pruefAlle: false, importVorschau: null, importFehler: '',
 };
 
@@ -790,6 +792,7 @@ function uebersicht(R) {
     ${naechste.length ? `<div class="rows">${naechste.map(zahlungZeile).join('')}</div>` : `<p class="muted">${R.zah.length ? 'Alles bezahlt.' : 'Noch keine Zahlungen in diesem Zyklus.'}</p>`}
     ${offen.length > naechste.length ? `<a class="link" href="#zahlungen">Alle ${offen.length} offenen zeigen</a>` : ''}</section>
   ${pruefKarte(R)}
+  ${wofuerKarte(R)}
   <section class="card"><h2>Zuletzt eingetragen</h2>
     ${zuletzt.length ? `<div class="rows">${zuletzt.map(b => buchungZeile(b)).join('')}</div><a class="link" href="#verlauf">Alle Ausgaben zeigen</a>` : '<p class="muted">Noch nichts eingetragen. Tippe unten auf das Plus.</p>'}</section>`;
 }
@@ -900,7 +903,7 @@ function mehr(R) {
   const punkt = (d, o) => `<div class="row"><span class="muted" style="display:grid;width:32px">${icon(d)}</span>${zeile({ pfeil: true, ...o })}</div>`;
   return seite('Mehr') + `
   <section class="card"><h2>Nachsehen</h2><div class="rows">
-    ${punkt('<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>', { href: '#verlauf', titel: 'Ausgaben', sub: 'Wohin das Geld geht' })}
+    ${punkt('<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>', { href: '#verlauf', titel: 'Wohin ging mein Geld?', sub: 'Miete, Einkauf, Zigaretten …' })}
     ${punkt('<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>', { href: '#monate', titel: 'Monate', sub: 'Jeder Monat mit allen Einträgen' })}</div></section>
   ${S.nurLesen ? '' : `<section class="card"><h2>Geld</h2><div class="rows">
     ${punkt('<path d="M7 7h13l-3-3M17 17H4l3 3"/>', { a: 'umbuchung-neu', titel: 'Abgehoben oder eingezahlt', sub: 'Vom Konto in die Geldbörse' })}
@@ -914,17 +917,51 @@ function mehr(R) {
     <div class="f">Wer trägt an diesem Handy ein?${seg('von-wahl', [['p1', esc(E.namen.p1)], ['p2', esc(E.namen.p2)]], vonWahl())}</div>
     <div class="rows">${punkt('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>', { href: '#einstellungen', titel: 'Namen und Zyklus', sub: 'und Sicherung einspielen' })}</div></section>`;
 }
+/* ───────── Wohin ging mein Geld? ─────────
+   Alles, was wirklich weg ist: bezahlte Zahlungen und Alltag, gleiche Namen zusammen („Miete Oktober“ und „Miete November“ sind „Miete“).
+   Sparen und Abheben zählen nicht, das Geld ist noch da. */
+function wofuer(R, alles) {
+  const liste = (alles ? S.buchungen.filter(b => b.art === 'zahlung' || b.art === 'ausgabe') : [...R.zah, ...R.aus]).filter(b => b.art === 'ausgabe' || b.erledigt);
+  const bn = new Map(bereiche().map(b => [b.id, b.name])), karte = new Map();
+  [...liste].sort((a, b) => a.datum.localeCompare(b.datum)).forEach(b => {
+    const titel = (b.titel || '').trim(), kurz = titel.replace(MONAT_RE, ' ').replace(/\b20\d\d\b/g, ' ').replace(/\s+/g, ' ').trim() || titel;
+    const k = kurz ? titelSchluessel(kurz) || kurz : 'bereich:' + (b.bereich || ''), x = karte.get(k) || { k, s: 0, posten: [] };
+    x.name = kurz ? ANZEIGE[k] || kurz : bn.get(b.bereich) || 'Ohne Namen';
+    x.s = r2(x.s + (Number(b.betrag) || 0)); x.posten.push(b); karte.set(k, x);
+  });
+  return { gesamt: summe(liste), seit: liste.reduce((m, b) => !m || b.datum < m ? b.datum : m, null), zeilen: [...karte.values()].sort((a, b) => b.s - a.s) };
+}
+const wofuerZeilen = (W, n) => { const max = Math.max(...W.zeilen.map(x => x.s), 0.01); return `<div class="rows wofuer">${W.zeilen.slice(0, n).map(x => `<div class="row">${zeile({ a: 'wofuer', id: x.k, titel: esc(x.name), sub: `${x.posten.length}× · ${Math.max(1, Math.round(x.s / (W.gesamt || 1) * 100))} %`, rechts: eur(x.s), extra: `<div class="prog"><i style="width:${(x.s / max * 100).toFixed(1)}%"></i></div>`, pfeil: true })}</div>`).join('')}</div>`; };
+/* Ein Posten, zum Beispiel Zigaretten: Summe, Monat für Monat und jeder Eintrag */
+function wofuerFenster(k) {
+  const x = wofuer(rechnen(), S.wofuerAlles).zeilen.find(y => y.k === k); if (!x) return;
+  const monate = {}; x.posten.forEach(b => { const m = b.datum.slice(0, 7); monate[m] = r2((monate[m] || 0) + (Number(b.betrag) || 0)); });
+  const ml = Object.entries(monate).sort((a, b) => b[0].localeCompare(a[0])).map(([m, s]) => ({ name: monatName(m), s }));
+  oeffne(esc(x.name), `
+    <div class="kv"><span class="k">${S.wofuerAlles ? `seit ${tmj(x.posten[0].datum)}` : 'In diesem Zyklus'}</span><b class="zahl amt">${eur(x.s)}</b></div>
+    ${ml.length > 1 ? `<div><h3>Monat für Monat</h3>${balken(ml)}</div>` : ''}
+    <div><h3>${x.posten.length === 1 ? 'Ein Eintrag' : x.posten.length + ' Einträge'}</h3><div class="rows" style="margin:0">${[...x.posten].reverse().map(b => buchungZeile(b)).join('')}</div></div>
+    <div style="height:calc(var(--s2) + var(--unten))"></div>`, async () => '');
+}
+function wofuerKarte(R) {
+  const W = wofuer(R, false); if (!W.zeilen.length) return '';
+  return `<section class="card" id="wofuer"><div class="card-h"><h2>Wohin ging mein Geld?</h2><b class="amt">${eur(W.gesamt)}</b></div>
+    ${wofuerZeilen(W, 4)}<a class="link" href="#verlauf">${W.zeilen.length > 4 ? `Alle ${W.zeilen.length} zeigen` : 'Mehr dazu'}</a></section>`;
+}
 function verlauf(R) {
+  const W = wofuer(R, S.wofuerAlles), viele = W.zeilen.length > 8 && !S.wofuerLang;
   const tage = {};
   [...R.aus].sort((a, b) => b.datum.localeCompare(a.datum) || String(b.erstellt).localeCompare(String(a.erstellt))).forEach(b => { (tage[b.datum] = tage[b.datum] || []).push(b); });
   const personen = ['p1', 'p2'].map(p => ({ name: name(p), s: summe(R.aus.filter(b => (b.von || 'p1') === p)) })).filter(x => x.s > 0);
   const proBereich = R.bereiche.filter(b => b.ausgegeben > 0).map(b => ({ name: b.name, s: b.ausgegeben })).sort((a, b) => b.s - a.s);
-  const orte = {}; R.aus.filter(b => (b.titel || '').trim()).forEach(b => { const k = titelSchluessel(b.titel); (orte[k] = orte[k] || { name: ANZEIGE[k] || b.titel.trim(), s: 0, n: 0 }); orte[k].s += Number(b.betrag) || 0; orte[k].n++; });
-  const topOrte = Object.values(orte).sort((a, b) => b.s - a.s).slice(0, 5).map(o => ({ name: o.n > 1 ? `${o.name} (${o.n}×)` : o.name, s: r2(o.s) }));
-  return seite('Ausgaben', `Alltag, ${tm(R.E.zyklus.von)} – ${tmj(R.E.zyklus.bis)}`, ['mehr', 'Mehr']) + `
-  <section class="card"><div class="card-h"><h2>Ausgegeben</h2><b class="zahl amt">${eur(R.alltag)}</b></div>
+  return seite('Wohin ging mein Geld?', S.wofuerAlles ? (W.seit ? `Alles seit ${tmj(W.seit)}` : 'Alles bis jetzt') : `${tm(R.E.zyklus.von)} – ${tmj(R.E.zyklus.bis)}`, ['mehr', 'Mehr']) + `
+  <div class="seg" role="group" aria-label="Zeitraum"><button type="button" data-a="wofuer-zeit" data-v="" aria-pressed="${!S.wofuerAlles}">Dieser Zyklus</button><button type="button" data-a="wofuer-zeit" data-v="1" aria-pressed="${!!S.wofuerAlles}">Alles bis jetzt</button></div>
+  <section class="card"><div class="card-h"><h2>Ausgegeben</h2><b class="zahl amt">${eur(W.gesamt)}</b></div>
+    ${W.zeilen.length ? wofuerZeilen(W, viele ? 8 : undefined) : '<p class="muted">Noch nichts bezahlt oder ausgegeben.</p>'}
+    ${viele ? `<button class="link" data-a="wofuer-lang">Alle ${W.zeilen.length} zeigen</button>` : ''}
+    <p class="small muted">Bezahlte Rechnungen und Alltag. Sparen und Abheben zählen nicht.</p></section>
+  <section class="card"><div class="card-h"><h2>Nur Alltag, dieser Zyklus</h2><b class="amt">${eur(R.alltag)}</b></div>
     ${proBereich.length ? balken(proBereich) : '<p class="muted">Noch keine Ausgaben eingetragen.</p>'}
-    ${topOrte.length ? `<details class="how" data-d="orte"><summary>Wo am meisten</summary>${balken(topOrte)}</details>` : ''}
     ${personen.length > 1 ? `<details class="how" data-d="wer"><summary>Wer wie viel</summary>${balken(personen)}</details>` : ''}</section>
   ${Object.keys(tage).length ? `<section class="card"><h2>Tag für Tag</h2><div>${Object.entries(tage).map(([d, bs]) => `<div class="tag"><span>${tagWort(d)}</span><span class="amt">${eur(summe(bs))}</span></div><div class="rows" style="margin:0">${bs.map(b => buchungZeile(b, { mitTag: false })).join('')}</div>`).join('')}</div></section>` : ''}`;
 }
@@ -1616,6 +1653,9 @@ document.addEventListener('click', async ev => {
   if (a === 'abgleichen') return abgleichFenster();
   if (a === 'neu-zyklus') return zyklusFenster();
   if (a === 'zyklus-bearbeiten') { const z = S.zyklen.find(x => x.id === id); if (z) zyklusFenster(z); return; }
+  if (a === 'wofuer') return wofuerFenster(id);
+  if (a === 'wofuer-zeit') { S.wofuerAlles = !!el.dataset.v; S.wofuerLang = false; render(); return; }
+  if (a === 'wofuer-lang') { S.wofuerLang = true; render(); return; }
   if (a === 'monat') { S.monat = el.dataset.m; render(); return; }
   if (a === 'erwartet') { S.mitErwartet = !!el.dataset.v; render(); return; }
   if (a === 'schliessen') { const z = zurueckZu; if (z) return z(); return schliesse(); }
