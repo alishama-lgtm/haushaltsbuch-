@@ -125,7 +125,7 @@ button { font: inherit; cursor: pointer; color: inherit; }
 .haupt .z { font-family: var(--font-display); font-weight: 700; font-size: 40px; line-height: 1.1; color: var(--accent); }
 .haupt .z small { font-family: var(--font-body); font-size: var(--fs-m); font-weight: 600; }
 .haupt .z.danger { color: var(--danger); }
-.haupt .n { font-size: var(--fs-s); color: var(--muted); } .haupt .z.danger + .n { color: var(--ink); font-weight: 600; }
+.haupt .n { font-size: var(--fs-s); color: var(--muted); } .haupt .n.achtung { color: var(--warn-ink); } .haupt .z.danger + .n { color: var(--ink); font-weight: 600; }
 .hero > details.how { margin-top: calc(var(--s2) * -1); }
 .weg { border-top: 1px solid var(--line); padding-top: var(--s3); }
 .weg .kv .k small { display: block; font-size: var(--fs-s); }
@@ -231,7 +231,7 @@ textarea { resize: vertical; }
     <div class="card"><h2>Haushaltsbuch wird geladen …</h2>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 14 · <span id="gespeichert">—</span></footer>
+  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 15 · <span id="gespeichert">—</span></footer>
 </div>
 <nav class="leiste" id="leiste" aria-label="Hauptmenü"><div class="innen">
   <a href="#uebersicht" data-t="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Übersicht</a>
@@ -440,8 +440,10 @@ function rechnen() {
   R.einkaufGeld = lm ? r2(Math.max(0, R.uebrig == null ? lm.frei : Math.min(lm.frei, R.uebrig))) : 0;
   R.einkaufFehlt = lm && lm.frei > 0 && R.uebrig != null ? r2(Math.max(0, lm.frei - R.uebrig)) : 0;   // so viel fehlt für das ganze Budget
   R.proTag = R.tageRest > 0 ? r2(R.einkaufGeld / R.tageRest) : 0;
-  R.planProTag = lm && R.tageRest > 0 ? r2(Math.max(0, lm.frei) / R.tageRest) : 0;
-  R.normalProTag = r2(E.wochenbudget / 7);
+  // Angezeigt wird pro Woche: dieselbe Rechnung mal 7. In der letzten Woche nicht mehr, als bis zum Ende wirklich noch da ist.
+  R.letzteWoche = R.tageRest < 7;
+  R.proWoche = R.tageRest < 1 ? 0 : R.letzteWoche ? R.einkaufGeld : r2(R.einkaufGeld / R.tageRest * 7);
+  R.planProWoche = lm && R.tageRest > 0 ? r2(Math.max(0, lm.frei) / R.tageRest * 7) : 0;
   R.wochen.forEach(w => { if (!w.vorbei) w.nochFrei = r2(R.proTag * w.nochTage); });
   return R;
 }
@@ -752,19 +754,23 @@ const rechenweg = R => `<div class="weg"><div class="kv"><span class="k">Jetzt d
   <div class="kv"><span class="k">− offene Zahlungen</span><span class="amt">${eur(R.zahOffen)}</span></div>
   ${R.sparOffen > 0 ? `<div class="kv"><span class="k">− noch zu sparen</span><span class="amt">${eur(R.sparOffen)}</span></div>` : ''}
   <div class="kv total"><span class="k">= Übrig bis ${tm(R.E.zyklus.bis)}</span><span class="amt ${R.uebrig < 0 ? 'danger' : ''}">${eurOderStrich(R.uebrig)}</span></div></div>`;
-/* Ganz oben eine einzige große Zahl: was pro Tag fürs Einkaufen da ist. Ohne Einkaufsbudget: was übrig ist. */
+/* Ganz oben eine einzige große Zahl: was pro Woche fürs Einkaufen da ist. Ohne Einkaufsbudget: was übrig ist. */
 function hauptzahl(R) {
   const bis = tm(R.E.zyklus.bis), z = (k, zahl, n, rot) => `<div class="haupt"><span class="k">${k}</span><b class="z amt ${rot ? 'danger' : ''}">${zahl}</b><span class="n">${n}</span></div>`;
   if (R.jetzt == null) return z('Jetzt da', '—', 'Noch kein Kontostand. Tippe auf „Abgleichen“.');
+  const woche = R.letzteWoche ? `bis ${bis}` : 'pro Woche';
   const fehlt = R.uebrig < 0 ? `Für die Zahlungen bis ${bis} fehlen ${eur(R.uebrig)}` : '';
   if (R.lmFrei == null || !(R.E.wochenbudget > 0) || R.tageRest < 1) return z(`Übrig bis ${bis}`, eurS(R.uebrig), fehlt || 'nach allen Zahlungen und dem Sparen', R.uebrig < 0);
   if (R.lmFrei <= 0) return z('Für Einkäufe', eurS(R.lmFrei), fehlt || 'Das Einkaufsbudget ist aufgebraucht', true);
-  if (R.einkaufGeld <= 0) return z('Für Einkäufe', `${eur(0)} <small>pro Tag</small>`, fehlt || 'Nach den Zahlungen bleibt nichts übrig', true);
-  return z('Für Einkäufe', `${eur(R.proTag)} <small>pro Tag</small>`, `noch ${eur(R.einkaufGeld)} bis ${bis}${R.einkaufFehlt > 0 ? ` · Plan ${eur(R.lmFrei)}` : ''}`);
+  if (R.einkaufGeld <= 0) return z('Für Einkäufe', `${eur(0)} <small>${woche}</small>`, fehlt || 'Nach den Zahlungen bleibt nichts übrig', true);
+  const geplant = R.letzteWoche ? R.lmFrei : R.E.wochenbudget, rest = R.letzteWoche ? (R.tageRest === 1 ? 'heute ist der letzte Tag' : `noch ${R.tageRest} Tage`) : `noch ${eur(R.einkaufGeld)} bis ${bis}`;
+  // Steckt Geld drin, das noch gar nicht da ist? Dann dazusagen.
+  const wartet = R.einOffen > 0 && R.uebrigOhne < R.einkaufGeld ? `</span><span class="n achtung">Rechnet mit ${eur(R.einOffen)}, die erst noch kommen` : '';
+  return z('Für Einkäufe', `${eur(R.proWoche)} <small>${woche}</small>`, `${rest}${R.einkaufFehlt > 0 && R.proWoche < geplant ? ` · geplant ${eur(geplant)}` : ''}${wartet}`);
 }
 const einkaufweg = R => R.lmFrei > 0 && R.E.wochenbudget > 0 && R.tageRest > 0 && R.uebrig != null ? `<div class="kv"><span class="k">Einkaufsbudget, noch frei</span><span class="amt">${eur(R.lmFrei)}</span></div>
   <div class="kv"><span class="k">höchstens, was übrig ist</span><span class="amt">${eur(R.einkaufGeld)}</span></div>
-  <div class="kv total"><span class="k">÷ ${R.tageRest} ${R.tageRest === 1 ? 'Tag' : 'Tage'} = pro Tag</span><span class="amt">${eur(R.proTag)}</span></div>` : '';
+  <div class="kv total"><span class="k">${R.letzteWoche ? `= bis ${tm(R.E.zyklus.bis)}` : `÷ ${R.tageRest} Tage × 7 = pro Woche`}</span><span class="amt">${eur(R.proWoche)}</span></div>` : '';
 
 /* ───────── Übersicht ───────── */
 function uebersicht(R) {
@@ -777,7 +783,7 @@ function uebersicht(R) {
     ${hauptzahl(R)}
     ${R.jetzt == null ? '' : rechenweg(R)}
     ${S.nurLesen ? '' : `<div class="btn-row"><button class="btn" data-a="umbuchung-neu">Geld abgehoben</button><button class="btn" data-a="abgleichen">Abgleichen</button></div>`}
-    ${einkaufweg(R) || R.uebertrag != null ? `<details class="how" data-d="hero"><summary>So kommt „pro Tag“ zustande</summary><div>${einkaufweg(R)}${R.uebertrag != null ? `<p class="small muted" style="padding-top:8px">Gestartet mit ${eurS(R.uebertrag)} Rest aus dem letzten Zyklus.</p>` : ''}</div></details>` : ''}
+    ${einkaufweg(R) || R.uebertrag != null ? `<details class="how" data-d="hero"><summary>So kommt der Betrag zustande</summary><div>${einkaufweg(R)}${R.uebertrag != null ? `<p class="small muted" style="padding-top:8px">Gestartet mit ${eurS(R.uebertrag)} Rest aus dem letzten Zyklus.</p>` : ''}</div></details>` : ''}
   </section>
   ${abschlussHinweis(R)}
   <section class="card"><div class="card-h"><h2>Als Nächstes</h2>${offen.length ? `<span class="muted small amt">${eur(R.zahOffen)} offen</span>` : ''}</div>
@@ -871,9 +877,9 @@ function budgets(R) {
   return seite('Budgets', `${tm(E.zyklus.von)} – ${tmj(E.zyklus.bis)} · ${restText(E)}`) + `
   ${lm ? `<section class="card"><div class="card-h"><h2>Einkaufen</h2><b class="zahl amt ${lm.frei < 0 ? 'danger' : ''}">${lm.frei < 0 ? '− ' : ''}${eur(lm.frei)}</b></div>
     ${lm.budget > 0 ? prog(lm) : ''}
-    <p class="${lm.frei < 0 ? 'danger' : ''}">${lm.frei < 0 ? 'Das Budget ist überzogen.' : R.tageRest > 0 ? `noch frei von ${eur(lm.budget)}${R.einkaufFehlt > 0 ? '' : `, das sind <b class="amt">${eur(R.proTag)}</b> pro Tag`}` : 'übrig geblieben'}</p>
-    ${R.einkaufFehlt > 0 && R.tageRest > 0 ? `<p class="danger">${R.einkaufGeld > 0 ? `Übrig sind dafür aber nur ${eur(R.einkaufGeld)}` : 'Dafür ist aber gerade nichts übrig'}, das sind <b class="amt">${eur(R.proTag)}</b> pro Tag.</p>` : ''}
-    ${lm.frei > 0 && R.tageRest > 0 && R.planProTag < R.normalProTag - 0.5 ? `<p class="small muted">Geplant waren ${eur(R.normalProTag)} pro Tag. Bisher wurde mehr ausgegeben, darum ist vom Budget jetzt weniger da.</p>` : ''}
+    <p class="${lm.frei < 0 ? 'danger' : ''}">${lm.frei < 0 ? 'Das Budget ist überzogen.' : R.tageRest > 0 ? `noch frei von ${eur(lm.budget)}${R.einkaufFehlt > 0 ? '' : R.letzteWoche ? '' : `, das sind <b class="amt">${eur(R.proWoche)}</b> pro Woche`}` : 'übrig geblieben'}</p>
+    ${R.einkaufFehlt > 0 && R.tageRest > 0 ? `<p class="danger">${R.einkaufGeld > 0 ? `Übrig sind dafür aber nur ${eur(R.einkaufGeld)}` : 'Dafür ist aber gerade nichts übrig'}${R.letzteWoche || !(R.einkaufGeld > 0) ? '' : `, das sind <b class="amt">${eur(R.proWoche)}</b> pro Woche`}.</p>` : ''}
+    ${lm.frei > 0 && R.tageRest > 0 && R.planProWoche < E.wochenbudget - 3.5 ? `<p class="small muted">Geplant waren ${eur(E.wochenbudget)} pro Woche. Bisher wurde mehr ausgegeben, darum ist vom Budget jetzt weniger da.</p>` : ''}
     <button class="btn" data-a="bereich-bearbeiten" data-id="${esc(lm.id)}">Einträge und Budget</button>
     <details class="how" data-d="wochen"><summary>Woche für Woche</summary><div>${R.wochen.map(woche).join('')}</div></details></section>` : ''}
   <section class="card"><div class="card-h"><h2>Andere Bereiche</h2><b class="amt">${eur(summe(andere, b => b.ausgegeben))}</b></div>
