@@ -466,7 +466,7 @@ function rechnen() {
   R.planProWoche = lm && R.tageRest > 0 ? r2(Math.max(0, lm.frei) / R.tageRest * 7) : 0;
   // Auf die Wochen verteilen, die letzte bekommt den genauen Rest: so geht kein Cent verloren
   const kommende = R.wochen.filter(w => !w.vorbei); let verteilt = 0;
-  kommende.forEach((w, i) => { w.nochFrei = i === kommende.length - 1 ? r2(R.einkaufGeld - verteilt) : r2(R.einkaufGeld / R.tageRest * w.nochTage); verteilt = r2(verteilt + w.nochFrei); });
+  kommende.forEach((w, i) => { const rest = r2(R.einkaufGeld - verteilt); w.nochFrei = i === kommende.length - 1 ? rest : Math.min(rest, r2(R.einkaufGeld / R.tageRest * w.nochTage)); verteilt = r2(verteilt + w.nochFrei); });
   return R;
 }
 
@@ -804,12 +804,13 @@ const einkaufweg = R => R.lmFrei > 0 && R.E.wochenbudget > 0 && R.tageRest > 0 &
    in den nächsten 14 Tagen. Am Betrag „Für Einkäufe“ ändert das nichts, der schaut auf alles zusammen. */
 function luecken(R) {
   if (R.jetzt == null) return [];
-  const grenze = plusTage(heute(), 14), offen = l => l.filter(b => !b.erledigt).sort((a, b) => a.datum.localeCompare(b.datum));
+  // Alles Offene zählt, auch Überfälliges von früher und Zahlungen nach dem Ende des Zyklus
+  const grenze = plusTage(heute(), 14), offen = art => S.buchungen.filter(b => b.art === art && !b.erledigt).sort((a, b) => a.datum.localeCompare(b.datum));
   return ORTE.flatMap(o => {
     let stand = R[o];
-    for (const b of offen(R.zah).filter(b => ort(b.quelle) === o && b.datum <= grenze)) {
+    for (const b of offen('zahlung').filter(b => ort(b.quelle) === o && b.datum <= grenze)) {
       stand = r2(stand - b.betrag); if (stand >= 0) continue;
-      const kommt = summe(offen(R.ein).filter(x => ort(x.quelle) === o && x.datum <= (b.datum < heute() ? heute() : b.datum)));
+      const kommt = summe(offen('einnahme').filter(x => ort(x.quelle) === o && x.datum <= (b.datum < heute() ? heute() : b.datum)));
       // Umbuchen vom Konto, auf dem am meisten liegt, höchstens so viel, wie dort ist
       const aus = ORTE.filter(x => x !== o).sort((x, y) => R[y] - R[x])[0], fehlt = r2(-stand);
       return [{ o, b, fehlt, kommt, aus, betrag: r2(Math.min(fehlt, Math.max(0, R[aus]))) }];
@@ -1026,7 +1027,9 @@ function zeitraeume() {
   while (erst && liste[liste.length - 1].von > erst && liste.length < 120) {
     const start = liste[liste.length - 1].von, bis = plusTage(start, -1), rec = S.zyklen.find(z => z.bis === bis && z.von <= bis);
     const [y, m] = start.split('-').map(Number), vy = m === 1 ? y - 1 : y, vm = m === 1 ? 12 : m - 1;
-    liste.push({ von: rec ? rec.von : `${vy}-${pad(vm)}-${pad(Math.min(E.starttag, tageImMonat(vy, vm)))}`, bis });
+    // Lücke (zum Beispiel ein gelöschter Monat)? Dann höchstens bis zum nächstälteren abgeschlossenen Zyklus, dessen Grenzen bleiben
+    const gerechnet = `${vy}-${pad(vm)}-${pad(Math.min(E.starttag, tageImMonat(vy, vm)))}`, davor = S.zyklen.filter(z => z.bis < bis).map(z => plusTage(z.bis, 1)).sort().pop() || '';
+    liste.push({ von: rec ? rec.von : gerechnet < davor ? davor : gerechnet, bis });
   }
   while (letzt && liste[0].bis < letzt && liste.length < 140) liste.unshift({ von: plusTage(liste[0].bis, 1), bis: naechstesEnde({ zyklus: liste[0], starttag: E.starttag }) });
   const beginn = new Set(liste.map(z => z.von));
