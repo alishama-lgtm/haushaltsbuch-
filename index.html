@@ -157,6 +157,8 @@ button { font: inherit; cursor: pointer; color: inherit; }
 .btn:active, .chip:active { opacity: .75; }
 .btn:disabled { opacity: .5; }
 .btn.voll { width: 100%; }
+.banner .btn:not(.primary) { background: var(--surface); }
+.f > .small.muted { font-weight: 400; }
 .btn.leise { background: none; }
 .btn-row { display: flex; gap: var(--s2); flex-wrap: wrap; } .btn-row > .btn { flex: 1 1 auto; }
 .link { background: none; border: 0; padding: 0; min-height: 44px; color: var(--accent); font-weight: 600; display: inline-flex; gap: var(--s1); align-items: center; text-decoration: none; align-self: flex-start; }
@@ -228,7 +230,7 @@ textarea { resize: vertical; }
     <div class="card"><h2>Haushaltsbuch wird geladen …</h2>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 12 · <span id="gespeichert">—</span></footer>
+  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 13 · <span id="gespeichert">—</span></footer>
 </div>
 <nav class="leiste" id="leiste" aria-label="Hauptmenü"><div class="innen">
   <a href="#uebersicht" data-t="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Übersicht</a>
@@ -523,13 +525,18 @@ function titelInfo(art = 'ausgabe') {
 /* Eine Einnahme oder Ausgabe, die eigentlich das Sparbuch war. Eine Ausgabe „Spar“ ist das Geschäft. */
 const istWieSparen = b => b.erledigt && !b.keinSparen && !b.nachgetragen && ((b.art === 'einnahme' && /spar/i.test(b.titel || '')) || (b.art === 'ausgabe' && /\bspar(buch|konto|en|geld)\b/i.test(b.titel || '')));
 const istWieAbheben = b => !istWieSparen(b) && b.art === 'einnahme' && b.quelle === 'bar' && !b.keinAbheben && /\b(konto|bankomat|abgehoben|abheben|geldautomat|atm)\b/i.test(b.titel || '');
+/* linked = gehört sicher dazu: daraus entstanden, oder von Hand mit gleichem Namen, Tag und Betrag eingetragen.
+   aehnlich = von Hand eingetragen, gleicher Name, aber anderer Tag oder Betrag. Könnte eine eigene Rechnung sein, darum wird gefragt und nichts überschrieben. */
 function fixStand(f, E) {
   const z = E.zyklus;
   const dats = f.aktiv === false ? [] : faelligkeiten(f, E);
-  const linked = S.buchungen.filter(b => b.art === 'zahlung' && b.datum >= z.von && b.datum <= z.bis && (b.fixId === f.id || (!b.fixId && gleicherName(b.titel, f.titel)))).sort((a, b) => a.datum.localeCompare(b.datum));
+  const imZyklus = S.buchungen.filter(b => b.art === 'zahlung' && b.datum >= z.von && b.datum <= z.bis).sort((a, b) => a.datum.localeCompare(b.datum));
+  const vonHand = b => !b.fixId && !b.eigen && gleicherName(b.titel, f.titel);
+  const linked = imZyklus.filter(b => b.fixId === f.id || (vonHand(b) && dats.includes(b.datum) && r2(b.betrag) === r2(f.betrag)));
+  const aehnlich = dats.length ? imZyklus.filter(b => vonHand(b) && !linked.includes(b)) : [];
   const freiDats = dats.filter(d => !linked.some(b => b.datum === d));
   const freiLinked = linked.filter(b => !dats.includes(b.datum));
-  return { dats, linked, fehlend: freiDats.slice(freiLinked.length) };
+  return { dats, linked, aehnlich, fehlend: freiDats.slice(freiLinked.length) };
 }
 
 /* ───────── Speicher ───────── */
@@ -557,6 +564,7 @@ async function schreiben(fn, ok, zurueck) {
   if (!S.db) { toast('Speichern geht in dieser Ansicht nicht.'); return false; }
   if (S.nurLesen) { toast('Speichern ist in diesem Browser nicht möglich.'); return false; }
   setSync('Speichere …', '');
+  const auftrag = fn; fn = () => S.db.alles(auftrag);   // mehrere Schritte gelten nur zusammen
   try {
     await fn();
     zeigeSync(); if (ok) toast(ok, zurueck); return true;
@@ -683,6 +691,7 @@ function pruefPunkte(R) {
     titel: esc(b.titel), sub: `noch ${b.art === 'zahlung' ? 'offen' : 'erwartet'} vom ${tm(b.datum)}`, betrag: eur(b.betrag),
     text: 'Stammt aus dem letzten Zyklus und zählt gerade nirgends mit. Was ist damit?',
     knoepfe: `<button class="btn" data-a="alt-erledigt" data-id="${esc(b.id)}">${b.art === 'zahlung' ? 'Ist bezahlt' : 'Ist eingegangen'}</button><button class="btn" data-a="alt-mitnehmen" data-id="${esc(b.id)}">Kommt noch</button><button class="btn danger-btn" data-a="alt-loeschen-frage" data-id="${esc(b.id)}">Löschen</button>` }));
+  fixFragen(E).forEach(x => punkte.push({ titel: `„${esc(x.f.titel)}“ gibt es zweimal`, sub: 'von Hand und in den Fixkosten', betrag: eur(x.b.betrag), text: fixFrageText(x), knoepfe: fixFrageKnoepfe(x) }));
   bereiche().forEach(br => {
     const k = titelSchluessel(br.name); if (br.ausWoche || br.id === 'sonstiges' || !k) return;
     const falsch = S.buchungen.filter(b => b.art === 'ausgabe' && b.bereich !== br.id && titelSchluessel(b.titel) === k);
@@ -784,7 +793,8 @@ function fixkosten(R) {
   const liste = [...S.fix].sort((a, b) => (Number(a.tag) || 0) - (Number(b.tag) || 0) || String(a.titel).localeCompare(String(b.titel)));
   const staende = liste.map(f => ({ f, st: fixStand(f, E) }));
   const angelegt = staende.flatMap(x => x.st.linked);
-  const fehlend = staende.flatMap(x => x.st.fehlend.map(d => ({ f: x.f, d })));
+  const fragen = fixFragen(E);
+  const fehlend = staende.filter(x => !x.st.aehnlich.length).flatMap(x => x.st.fehlend.map(d => ({ f: x.f, d })));
   const bezahlt = summe(angelegt.filter(b => b.erledigt));
   const gesamt = r2(summe(angelegt) + summe(fehlend, x => x.f.betrag));
   const aktiv = S.fix.filter(f => f.aktiv !== false);
@@ -799,6 +809,7 @@ function fixkosten(R) {
   };
   const zeilen = staende.map(({ f, st }) => { const t = [...st.linked.map(b => fixZeile(f, b)), ...st.fehlend.map(d => fixZeile(f, null, d))]; return t.length ? t.join('') : fixZeile(f, null, null); });
   return seite('Fixkosten', 'Kommen jeden Zyklus von selbst wieder') + umschalter(ZF, 'fixkosten') + `
+  ${S.nurLesen ? '' : fragen.map(x => `<div class="banner info"><p><b>„${esc(x.f.titel)}“ gibt es zweimal.</b> ${fixFrageText(x)}</p><div class="btn-row">${fixFrageKnoepfe(x)}</div></div>`).join('')}
   ${fehlend.length && !S.nurLesen ? `<div class="banner info"><p><b>${fehlend.length} Fixkosten ${fehlend.length === 1 ? 'fehlt' : 'fehlen'} noch bei den Zahlungen</b> (${eur(summe(fehlend, x => x.f.betrag))}).</p><button class="btn primary" data-a="fix-uebernehmen">Jetzt übernehmen</button></div>` : ''}
   <section class="card"><div class="card-h"><h2>Gesamt</h2><b class="zahl amt">${eur(gesamt)}</b></div>
     ${gesamt > 0 ? `<div class="prog" role="img" aria-label="${Math.round(bezahlt / gesamt * 100)} Prozent bezahlt"><i style="width:${(bezahlt / gesamt * 100).toFixed(1)}%"></i></div><p class="small muted">${eur(bezahlt)} bezahlt · ${eur(r2(gesamt - bezahlt))} offen${R.einGesamt > 0 ? ` · ${Math.round(gesamt / R.einGesamt * 100)} % eurer Einnahmen` : ''}</p>` : ''}
@@ -924,7 +935,7 @@ function monate(R) {
 }
 function einstellungen(R) {
   const E = R.E; const dis = S.nurLesen ? 'disabled' : '';
-  const v = S.importVorschau;
+  const v = S.importVorschau, alt = S.db && !S.nurLesen ? S.db.vorherStand() : null;
   return seite('Einstellungen', '', ['mehr', 'Mehr']) + `
   <form class="card" id="form-haushalt"><h2>Haushalt</h2>
     <div class="grid2"><label class="f" for="e-p1">Dein Name<input id="e-p1" type="text" value="${esc(E.namen.p1)}" ${dis}></label>
@@ -934,11 +945,16 @@ function einstellungen(R) {
     ${S.nurLesen ? '' : '<button class="btn primary" type="submit">Speichern</button>'}</form>
   ${R.jetzt == null && !S.nurLesen ? `<section class="card"><h2>Kontostand</h2><p class="muted">Trag einmal ein, was gerade auf dem Konto und in der Geldbörse ist. Ab dann rechnet die App mit.</p><button class="btn" data-a="abgleichen">Kontostand eintragen</button></section>` : ''}
   <section class="card"><h2>Sicherung einspielen</h2>
-    ${v ? `<div class="banner ${v.leer ? '' : 'info'}"><p><b>In der Datei:</b> ${v.text}${v.leer ? '<br><b>Diese Sicherung ist leer.</b> Wahrscheinlich ist es die falsche Datei. Bitte „Abbrechen“.' : ''}</p><div class="btn-row"><button class="btn ${v.leer ? '' : 'primary'}" data-a="import-ja">Jetzt einspielen</button><button class="btn" data-a="import-nein">Abbrechen</button></div></div>`
+    ${v ? `<div class="banner info"><p><b>${v.am ? `Sicherung vom ${zeitpunkt(v.am)}` : 'In der Datei'}</b> ${v.text}</p></div>
+      ${v.fehlt.length ? `<div><p class="danger"><b>${v.fehlt.length === 1 ? 'Eine Buchung fehlt' : v.fehlt.length + ' Buchungen fehlen'} in der Sicherung und ${v.fehlt.length === 1 ? 'wäre' : 'wären'} danach weg:</b></p>${v.fehlt.slice(0, 5).map(b => `<div class="kv"><span class="k">${esc(b.titel || 'Ohne Namen')}, ${tm(b.datum)}</span><span class="amt">${eur(b.betrag)}</span></div>`).join('')}${v.fehlt.length > 5 ? `<p class="small muted">und ${v.fehlt.length - 5} weitere</p>` : ''}</div>` : ''}
+      ${v.warnung.map(w => `<p class="warn-text">${w}</p>`).join('')}
+      <p class="small muted">Der Stand von jetzt wird vorher aufgehoben. Du kannst ihn danach hier zurückholen.</p>
+      <div class="btn-row"><button class="btn ${v.fehlt.length || v.warnung.length ? '' : 'primary'}" data-a="import-ja">Jetzt einspielen</button><button class="btn" data-a="import-nein">Abbrechen</button></div>`
       : `<p class="muted">Holt alles aus einer Sicherungs-Datei. <b>Ersetzt</b>, was jetzt in der App steht.</p>
         <label class="btn" for="import-datei">Datei auswählen</label><input type="file" id="import-datei" class="vh" accept=".json,application/json,text/plain">
         <details class="how" data-d="import"><summary>Oder als Text einfügen</summary><label class="f" for="import-text">Lange tippen, dann „Einsetzen“<textarea id="import-text" rows="4"></textarea></label><button class="btn voll" style="margin-top:12px" data-a="import-text">Text prüfen</button></details>`}
-    ${S.importFehler ? `<p class="danger">${esc(S.importFehler)}</p>` : ''}</section>`;
+    ${S.importFehler ? `<p class="danger">${esc(S.importFehler)}</p>` : ''}</section>
+  ${alt && !v ? `<section class="card"><h2>Stand vor dem Einspielen</h2><p class="muted">Aufgehoben am ${zeitpunkt(alt.am)}, mit ${Object.keys(alt.daten).filter(k => k.startsWith('buchungen/')).length} Buchungen. Beim Zurückholen wird getauscht: Der Stand von jetzt ist dann hier aufgehoben.</p><button class="btn" data-a="vorher-holen">Diesen Stand zurückholen</button></section>` : ''}`;
 }
 function naechstesEnde(E) {
   const von = ausIso(plusTage(E.zyklus.bis, 1));
@@ -995,15 +1011,26 @@ function wannFeld(d) {
   const wahl = d === heute() ? 'heute' : d === plusTage(heute(), -1) ? 'gestern' : 'anders';
   return `<div class="f">Wann?${seg('f-tag', [['heute', 'Heute'], ['gestern', 'Gestern'], ['anders', 'Anderer Tag']], wahl)}<div id="f-datum-wrap" ${wahl === 'anders' ? '' : 'hidden'}>${datumFeld(d)}</div></div>`;
 }
-const vorAbgleichHinweis = d => { const t = abgleichTag(); return t ? `<p class="small muted" id="f-vor-abgleich" ${d < t ? '' : 'hidden'}>Der Tag liegt vor dem letzten Abgleich am ${tm(t)}. Im Kontostand ist das Geld schon drin, „Jetzt da“ ändert sich deshalb nicht.</p>` : ''; };
+/* War das Geld beim letzten Abgleich schon weg oder da, steckt es im eingetragenen Stand und darf nicht nochmal zählen.
+   Gefragt wird nur, wenn es unklar ist: fällig bis zum Abgleich, am Tag des Abgleichs, oder vor der Fälligkeit erledigt. */
+const abgleichUnklar = d => { const t = abgleichTag(); return !!t && (d <= t || t === heute() || d > heute()); };
+const drinVorschlag = d => d < abgleichTag() ? 'ja' : 'nein';
+/* Genau der Zeitpunkt des Abgleichs = war da schon dabei, alles danach wird dazugerechnet */
+const erledigtZeit = drin => drin ? einst().abgleich.am : jetztIso();
+const drinFeld = (d, wahl) => abgleichTag() ? `<div class="f" id="f-drin-wrap" hidden>War das beim Abgleich am ${zeitpunkt(einst().abgleich.am)} schon dabei?${seg('f-drin', [['ja', 'Ja, schon dabei'], ['nein', 'Nein, danach']], wahl ? 'ja' : drinVorschlag(d))}<p class="small muted">Bei „Ja“ bleibt „Jetzt da“ gleich, das Geld ist im Kontostand schon berücksichtigt.</p></div>` : '';
+const drinWahl = () => { const w = $('#f-drin-wrap'); return !!w && !w.hidden && segWert('f-drin') === 'ja'; };
+function drinVerdrahten(form, fest, wann = () => true) {
+  const w = $('#f-drin-wrap'); if (!w) return;
+  let selbst = !!fest;
+  const pruefe = () => { const d = $('#f-datum').value; w.hidden = !(d && abgleichUnklar(d) && wann()); if (d && !selbst) segSetzen('f-drin', drinVorschlag(d)); };
+  form.addEventListener('seg', ev => { if (ev.target.id === 'f-drin') selbst = true; else pruefe(); });
+  form.addEventListener('change', pruefe); pruefe();
+}
 function wannVerdrahten(form) {
-  const pruefe = () => { const h = $('#f-vor-abgleich'); if (h) h.hidden = !($('#f-datum').value < abgleichTag()); };
-  $('#f-datum').addEventListener('change', pruefe);
   form.addEventListener('seg', ev => {
     if (ev.target.id !== 'f-tag') return;
     $('#f-datum-wrap').hidden = ev.detail !== 'anders';
     if (ev.detail !== 'anders') $('#f-datum').value = ev.detail === 'heute' ? heute() : plusTage(heute(), -1);
-    pruefe();
   });
 }
 /* Das Plus unten in der Mitte */
@@ -1012,12 +1039,11 @@ function eintragen(art = 'ausgabe', vorgabe = {}) {
 }
 
 function buchungFenster(art, b, vorgabe) {
-  const E = einst(), neu = !b, { plus, ...vor } = vorgabe || {};
+  const E = einst(), neu = !b, { plus, drin, ...vor } = vorgabe || {};
   b = b || { art, datum: heute(), quelle: 'konto', von: vonWahl(), erledigt: art === 'ausgabe', bereich: 'lebensmittel', ...vor };
   art = b.art;
   const alt = neu ? null : S.buchungen.find(x => x.id === b.id) || b;
   const aus = art === 'ausgabe', ein = art === 'einnahme';
-  const abgTag = abgleichTag();
   const titel = plus ? 'Eintragen' : { ausgabe: neu ? 'Neue Ausgabe' : 'Ausgabe ändern', zahlung: neu ? 'Neue Zahlung' : 'Zahlung ändern', einnahme: neu ? 'Neue Einnahme' : 'Einnahme ändern' }[art];
   const bs = bereiche(), bereich0 = bs.some(x => x.id === b.bereich) ? b.bereich : bs[0]?.id;
   const info = neu && art !== 'zahlung' ? titelInfo(art) : new Map();
@@ -1035,7 +1061,7 @@ function buchungFenster(art, b, vorgabe) {
     <div class="f">Wer?${seg('f-von', [['p1', esc(E.namen.p1)], ['p2', esc(E.namen.p2)]], b.von || vonWahl())}</div>
     ${b.vomVormonat ? '<p class="small warn-text">Der Betrag ist vom Vormonat übernommen. Bitte mit dem Lohnzettel vergleichen und speichern.</p>' : ''}
     ${b.fixId ? '<p class="small muted">Kommt aus den Fixkosten.</p>' : ''}
-    ${neu ? vorAbgleichHinweis(b.datum) : ''}
+    ${neu || (!aus && !alt.erledigt) ? drinFeld(b.datum, drin) : ''}
     ${fuss(!neu)}`, async () => {
       const betrag = parseEuro($('#f-betrag').value);
       if (!(betrag > 0)) return 'Bitte einen Betrag eintragen, z. B. 12,50.';
@@ -1046,8 +1072,7 @@ function buchungFenster(art, b, vorgabe) {
       const daten = { ...stripMeta(b), art, betrag, titel: t, datum, quelle: segWert('f-quelle') || 'konto', von: segWert('f-von') || vonWahl(), erledigt, geaendert: jetztIso() };
       if (aus) daten.bereich = $('#f-bereich').value || 'sonstiges'; else delete daten.bereich;
       if (ein) { daten.monatlich = $('#f-monatlich').checked; daten.vomVormonat = false; }
-      if (erledigt && (neu || !alt.erledigt)) daten.erledigtAm = jetztIso();
-      if (erledigt && neu && abgTag && datum < abgTag) { daten.erledigtAm = null; daten.nachgetragen = true; }
+      if (erledigt && (neu || !alt.erledigt)) { daten.erledigtAm = erledigtZeit(drinWahl()); if (neu && drinWahl()) daten.nachgetragen = true; }
       if (!erledigt) daten.erledigtAm = null;
       if (neu) daten.erstellt = jetztIso();
       if (neu || (aus && alt.zyklusVon)) { const zv = zyklusFuer(datum); if (zv) daten.zyklusVon = zv; else delete daten.zyklusVon; }
@@ -1068,13 +1093,13 @@ function buchungFenster(art, b, vorgabe) {
     form.querySelectorAll('.chip').forEach(k => k.classList.toggle('on', k === c));
     if (!$('#f-betrag').value) $('#f-betrag').focus();
   });
-  wannVerdrahten(form);
+  wannVerdrahten(form); drinVerdrahten(form, drin, () => aus || $('#f-erledigt').checked);
   if (aus) $('#f-bereich').addEventListener('change', e => {
     if (e.target.value !== '__neu') { selbst = true; return; }
     // Neuer Bereich mitten im Eintragen: danach (oder beim Abbrechen) geht es mit denselben Eingaben weiter
     const v = parseEuro($('#f-betrag').value);
-    const stand = { betrag: isFinite(v) ? v : undefined, titel: $('#f-titel').value, datum: $('#f-datum').value || heute(), quelle: segWert('f-quelle'), von: segWert('f-von') };
-    const weiter = id => neu ? buchungFenster('ausgabe', null, { ...stand, plus, bereich: id }) : buchungFenster('ausgabe', { ...b, ...stand, bereich: id });
+    const stand = { betrag: isFinite(v) ? v : undefined, titel: $('#f-titel').value, datum: $('#f-datum').value || heute(), quelle: segWert('f-quelle'), von: segWert('f-von') }, drinJetzt = drinWahl();
+    const weiter = id => neu ? buchungFenster('ausgabe', null, { ...stand, plus, drin: drinJetzt, bereich: id }) : buchungFenster('ausgabe', { ...b, ...stand, bereich: id });
     bereichFenster(null, weiter); zurueckZu = () => weiter(bereich0);
   });
 }
@@ -1089,20 +1114,21 @@ function umbuchungFenster(b, vorgabe) {
     <div class="f">Was ist passiert?${seg('f-richtung', [['konto-bar', 'Abgehoben'], ['bar-konto', 'Eingezahlt']], b.richtung || 'konto-bar')}</div>
     <label class="f" for="f-datum">Datum<input id="f-datum" type="date" value="${b.datum}"></label>
     <p class="small muted">Das Geld wechselt nur zwischen Konto und Geldbörse. Es zählt nicht als Einnahme oder Ausgabe.</p>
+    ${neu ? drinFeld(b.datum) : ''}
     ${fuss(!neu)}`, async () => {
       const betrag = parseEuro($('#f-betrag').value);
       if (!(betrag > 0)) return 'Bitte einen Betrag eintragen, z. B. 200.';
       const datum = $('#f-datum').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) return 'Bitte ein Datum wählen.';
       const richtung = segWert('f-richtung') === 'bar-konto' ? 'bar-konto' : 'konto-bar';
       const { bereich, quelle, monatlich, vomVormonat, keinAbheben, ...rest } = stripMeta(b);
-      const daten = { ...rest, art: 'umbuchung', richtung, betrag, datum, titel: richtung === 'bar-konto' ? 'Bargeld eingezahlt' : 'Geld abgehoben', von: b.von || vonWahl(), erledigt: true, erledigtAm: b.erledigtAm || jetztIso(), geaendert: jetztIso() };
+      const daten = { ...rest, art: 'umbuchung', richtung, betrag, datum, titel: richtung === 'bar-konto' ? 'Bargeld eingezahlt' : 'Geld abgehoben', von: b.von || vonWahl(), erledigt: true, erledigtAm: neu ? erledigtZeit(drinWahl()) : b.erledigtAm || null, geaendert: jetztIso() };
       if (neu) daten.erstellt = jetztIso();
       const ref = neu ? S.db.collection('buchungen').doc() : S.db.doc('buchungen/' + b.id);
       const ok = await schreiben(() => ref.set(daten), `${richtung === 'bar-konto' ? 'Eingezahlt' : 'Abgehoben'}: ${eur(betrag)}`, [[ref.path, neu ? null : stripMeta(b)]]);
       if (ok) schliesse(); return ok ? '' : 'Nicht gespeichert.';
     });
   $('#sheet').dataset.loeschen = neu ? '' : 'buchungen/' + b.id;
-  artWechsel($('#sheet'), plus);
+  artWechsel($('#sheet'), plus); drinVerdrahten($('#sheet'));
 }
 
 /* Dazugeben oder wegnehmen */
@@ -1119,7 +1145,7 @@ function sparFenster(b, vorgabe) {
     ${nur ? '<p class="small muted">Ändert nur das Sparbuch. Konto und Bargeld bleiben gleich.</p>' : `<div class="f"><span id="f-woher">${woher(b.richtung === 'raus')}</span>${seg('f-quelle', [['konto', 'Konto'], ['bar', 'Bar']], b.quelle || 'konto')}</div>`}
     ${wannFeld(b.datum)}
     <label class="f" for="f-titel">Notiz (kann leer bleiben)<input id="f-titel" type="text" autocomplete="off" value="${esc(b.titel || '')}" placeholder="z. B. Urlaub"></label>
-    ${neu ? vorAbgleichHinweis(b.datum) : ''}
+    ${neu ? drinFeld(b.datum) : ''}
     ${fuss(!neu)}`, async () => {
       const betrag = parseEuro($('#f-betrag').value);
       if (!(betrag > 0)) return 'Bitte einen Betrag eintragen, z. B. 100.';
@@ -1127,11 +1153,10 @@ function sparFenster(b, vorgabe) {
       if (datum > heute()) return 'Dieser Tag kommt erst. Bitte erst eintragen, wenn das Geld wirklich bewegt ist.';
       const richtung = segWert('f-richtung') === 'raus' ? 'raus' : 'rein';
       if (richtung === 'raus' && betrag > ohne) return `Auf dem Sparbuch sind laut App nur ${eurS(ohne)}. Stimmt das nicht, zuerst „Stand oder Ziel ändern“.`;
-      const vorTag = abgleichTag();
       const daten = { ...stripMeta(b), art: 'sparen', richtung, betrag, datum, titel: $('#f-titel').value.trim(), quelle: segWert('f-quelle') || b.quelle || 'konto', von: b.von || vonWahl(), erledigt: true, geaendert: jetztIso() };
       if (neu) {
-        daten.erstellt = jetztIso(); daten.erledigtAm = jetztIso();
-        if (vorTag && datum < vorTag) { daten.erledigtAm = null; daten.nachgetragen = true; }
+        daten.erstellt = jetztIso(); daten.erledigtAm = erledigtZeit(drinWahl());
+        if (drinWahl()) daten.nachgetragen = true;
       }
       if (neu || b.zyklusVon) { const zv = zyklusFuer(datum); if (zv) daten.zyklusVon = zv; else delete daten.zyklusVon; }
       const ref = neu ? S.db.collection('buchungen').doc() : S.db.doc('buchungen/' + b.id);
@@ -1139,7 +1164,7 @@ function sparFenster(b, vorgabe) {
       if (ok) schliesse(); return ok ? '' : 'Nicht gespeichert. Bitte nochmal versuchen.';
     });
   const form = $('#sheet'); form.dataset.loeschen = neu ? '' : 'buchungen/' + b.id;
-  artWechsel(form, plus); wannVerdrahten(form);
+  artWechsel(form, plus); wannVerdrahten(form); drinVerdrahten(form);
   const zeige = () => { const v = parseEuro($('#f-betrag').value) || 0, raus = segWert('f-richtung') === 'raus', d = r2(ohne + (raus ? -v : v)); $('#f-danach').textContent = eurS(d); $('#f-danach').classList.toggle('danger', d < 0); if ($('#f-woher')) $('#f-woher').textContent = woher(raus); };
   form.addEventListener('input', zeige); form.addEventListener('seg', zeige); zeige();
 }
@@ -1177,7 +1202,7 @@ function fixFenster(f) {
     <label class="f" for="f-kat">Art<select id="f-kat">${KATEGORIEN.map(k => `<option ${k === f.kategorie ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
     <div class="f">Bezahlt mit${seg('f-quelle', [['konto', 'Karte / Konto'], ['bar', 'Bar']], f.quelle || 'konto')}</div>
     <label class="check"><input type="checkbox" id="f-aktiv" ${f.aktiv !== false ? 'checked' : ''}><span>Läuft noch</span></label>
-    ${neu ? '' : '<p class="small muted">Gilt auch für die offene Zahlung in diesem Zyklus. Beim Löschen verschwindet sie mit, Bezahltes bleibt.</p>'}
+    ${neu ? '' : '<p class="small muted">Gilt auch für die offene Zahlung in diesem Zyklus. Beim Löschen verschwindet sie mit. Bezahltes und von Hand Eingetragenes bleibt.</p>'}
     ${fuss(!neu)}`, async () => {
       const betrag = parseEuro($('#f-betrag').value);
       if (!(betrag > 0)) return 'Bitte einen Betrag eintragen.';
@@ -1187,10 +1212,9 @@ function fixFenster(f) {
       const startMonat = rhythmus > 1 && /^\d{4}-\d{2}$/.test($('#f-start').value) ? $('#f-start').value : E.zyklus.von.slice(0, 7);
       const daten = { ...stripMeta(f), titel, betrag, tag, rhythmus, startMonat, kategorie: $('#f-kat').value, quelle: segWert('f-quelle') || 'konto', aktiv: $('#f-aktiv').checked, geaendert: jetztIso() };
       const ref = neu ? S.db.collection('fixkosten').doc() : S.db.doc('fixkosten/' + f.id);
-      const datumGeaendert = !neu && (Number(f.tag) !== tag || Number(f.rhythmus) !== rhythmus || f.startMonat !== startMonat);
       let n = 0;
-      const ok = await schreiben(async () => { await ref.set(daten); n = await fixInZyklus({ ...daten, id: ref.id }, einst(), datumGeaendert); });
-      if (ok) { schliesse(); toast(neu ? (n ? 'Gespeichert, steht schon bei den Zahlungen' : 'Fixkosten gespeichert') : 'Fixkosten geändert'); }
+      const ok = await schreiben(async () => { await ref.set(daten); n = await fixInZyklus({ ...daten, id: ref.id }, einst(), neu ? null : f); });
+      if (ok) { schliesse(); toast(fixStand({ ...daten, id: ref.id }, einst()).aehnlich.length ? `Gespeichert. „${titel}“ gibt es schon, bitte oben kurz prüfen` : neu ? (n ? 'Gespeichert, steht schon bei den Zahlungen' : 'Fixkosten gespeichert') : 'Fixkosten geändert'); }
       return ok ? '' : 'Nicht gespeichert.';
     });
   $('#sheet').dataset.loeschen = neu ? '' : 'fix:' + f.id;
@@ -1221,18 +1245,29 @@ function bereichFenster(b, danach) {
 }
 
 function abgleichFenster() {
-  const R = rechnen(), minus = R.konto != null && R.konto < 0;
+  const R = rechnen(), minus = R.konto != null && R.konto < 0, t = heute();
+  // Was noch offen ist, kann im echten Kontostand schon drinstecken
+  const offen = [...R.zah, ...R.ein, ...R.altOffen].filter(b => !b.erledigt).sort((a, b) => a.datum.localeCompare(b.datum));
+  const zeileOffen = b => `<label class="check"><input type="checkbox" id="f-o-${offen.indexOf(b)}"><span style="flex:1">${esc(b.titel)}<br><span class="small muted">${b.art === 'einnahme' ? 'erwartet' : 'fällig'} ${tm(b.datum)}</span></span><span class="amt">${b.art === 'einnahme' ? '+ ' : ''}${eur(b.betrag)}</span></label>`;
+  const faelligJetzt = offen.filter(b => b.datum <= t), spaeter = offen.filter(b => b.datum > t);
   oeffne('Kontostand abgleichen', `
     <p class="muted">Was ist <b>jetzt gerade</b> da? Schau in die Bank-App und in die Geldbörse.</p>
     ${betragFeld('f-konto', 'Auf dem Konto', R.konto == null ? null : Math.abs(R.konto), true)}
     <label class="check"><input type="checkbox" id="f-minus" ${minus ? 'checked' : ''}><span>Das Konto ist im Minus</span></label>
     ${betragFeld('f-bar', 'In der Geldbörse', R.bar, true)}
+    ${offen.length ? `<div><h3>Ist davon schon etwas bezahlt oder da?</h3><p class="small muted">Häkchen = in den Beträgen oben schon berücksichtigt. Es wird dann nicht nochmal gerechnet.</p>${faelligJetzt.map(zeileOffen).join('')}
+      ${spaeter.length ? `<details class="how" ${faelligJetzt.length ? '' : 'open'}><summary>Später fällig (${spaeter.length})</summary><div>${spaeter.map(zeileOffen).join('')}</div></details>` : ''}</div>` : ''}
     ${fuss(false)}`, async () => {
       let konto = parseEuro($('#f-konto').value); const bar = $('#f-bar').value.trim() ? parseEuro($('#f-bar').value) : 0;
       if (!isFinite(konto)) return 'Bitte den Kontostand eintragen, z. B. 1250,40.';
       if (konto > 0 && $('#f-minus').checked) konto = -konto;
       if (!isFinite(bar) || bar < 0) return 'Bitte das Bargeld eintragen (0 oder mehr).';
-      const ok = await einstAendern({ abgleich: { konto, bar, am: jetztIso() } }, 'Kontostand gespeichert');
+      const am = jetztIso(), drin = offen.filter((b, i) => $('#f-o-' + i).checked);
+      const ok = await schreiben(async () => {
+        const snap = await einstRef().get();
+        await einstRef().set({ ...(snap.exists ? snap.data() : {}), abgleich: { konto, bar, am }, geaendert: am });
+        for (const b of drin) await S.db.doc('buchungen/' + b.id).update({ erledigt: true, erledigtAm: am, geaendert: am });
+      }, `Kontostand gespeichert${drin.length ? ` · ${drin.length} abgehakt` : ''}`);
       if (ok) schliesse(); return ok ? '' : 'Nicht gespeichert.';
     });
 }
@@ -1263,21 +1298,38 @@ function zyklusFenster(z) {
 /* ───────── Aktionen ───────── */
 async function erledigtUmschalten(id, an) {
   const b = S.buchungen.find(x => x.id === id); if (!b) return;
-  await schreiben(() => S.db.doc('buchungen/' + id).update({ erledigt: an, erledigtAm: an ? jetztIso() : null, geaendert: jetztIso() }),
-    `${b.titel}: ${an ? (b.art === 'einnahme' ? 'eingegangen' : 'bezahlt') : (b.art === 'einnahme' ? 'wieder erwartet' : 'wieder offen')}`, vorher(id));
+  if (an && abgleichUnklar(b.datum)) return drinFenster(b);
+  return erledigtSetzen(b, an, false);
 }
-/* Eine Fixkosten-Zeile in einen Zyklus bringen: fehlende Zahlung anlegen, offene angleichen */
-async function fixInZyklus(f, E, datumGeaendert) {
+const erledigtSetzen = (b, an, drin) => schreiben(() => S.db.doc('buchungen/' + b.id).update({ erledigt: an, erledigtAm: an ? erledigtZeit(drin) : null, geaendert: jetztIso() }),
+  `${b.titel}: ${an ? (b.art === 'einnahme' ? 'eingegangen' : 'bezahlt') : (b.art === 'einnahme' ? 'wieder erwartet' : 'wieder offen')}`, vorher(b.id));
+/* Beim Abhaken: war das Geld im letzten Abgleich schon berücksichtigt? */
+function drinFenster(b) {
+  const R = rechnen(), ein = b.art === 'einnahme', bar = b.quelle === 'bar', ort = bar ? 'Bargeld' : 'Konto', stand = bar ? R.bar : R.konto;
+  const wahl = (a, text, folge) => `<div class="f"><button type="button" class="btn voll" data-a="${a}" data-id="${esc(b.id)}">${text}</button><span class="small muted amt">${folge}</span></div>`;
+  oeffne(`${esc(b.titel)} ${ein ? 'eingegangen' : 'bezahlt'}`, `
+    <p>Du hast am <b>${zeitpunkt(R.E.abgleich.am)}</b> abgeglichen. ${ein ? `Waren die ${eur(b.betrag)} da schon da?` : `Waren die ${eur(b.betrag)} da schon weg?`}</p>
+    ${wahl('drin-ja', ein ? 'Ja, waren schon da' : 'Ja, waren schon weg', `${ort} bleibt ${eurS(stand)}`)}
+    ${wahl('drin-nein', 'Nein, erst danach', `${ort} wird ${eurS(r2(stand + wirkung(b)))}`)}
+    <div style="height:calc(var(--s2) + var(--unten))"></div>`, async () => '');
+  render();   // das Häkchen zeigt wieder den gespeicherten Stand, falls man hier schließt
+}
+/* Eine Fixkosten-Zeile in einen Zyklus bringen: fehlende Zahlung anlegen. Mit alt (Stand vor dem Ändern) auch die offene angleichen,
+   aber nur, was noch wie in den Fixkosten steht. Von Hand Geändertes bleibt. */
+async function fixInZyklus(f, E, alt) {
   const st = fixStand(f, E); let n = 0;
+  const altDats = alt ? faelligkeiten(alt, E) : [];
   for (const b of st.linked) {
     if (b.erledigt) continue;
-    if (!st.dats.length) { if (b.fixId === f.id) await S.db.doc('buchungen/' + b.id).delete(); continue; }
+    if (!st.dats.length) { if (b.fixId === f.id) await fixLoesen(b); continue; }
     const patch = {};
-    if (b.fixId !== f.id) patch.fixId = f.id;
-    if (b.titel !== f.titel) patch.titel = f.titel;
-    if (r2(b.betrag) !== r2(f.betrag)) patch.betrag = r2(f.betrag);
-    if ((b.quelle || 'konto') !== (f.quelle || 'konto')) patch.quelle = f.quelle || 'konto';
-    if (datumGeaendert && st.dats.length === 1 && b.datum !== st.dats[0]) patch.datum = st.dats[0];
+    if (b.fixId !== f.id) { patch.fixId = f.id; patch.vonHand = true; }
+    if (alt) {
+      if (b.titel === alt.titel && f.titel !== alt.titel) patch.titel = f.titel;
+      if (r2(b.betrag) === r2(alt.betrag) && r2(f.betrag) !== r2(alt.betrag)) patch.betrag = r2(f.betrag);
+      if ((b.quelle || 'konto') === (alt.quelle || 'konto') && f.quelle !== alt.quelle) patch.quelle = f.quelle || 'konto';
+      if (st.dats.length === 1 && b.datum !== st.dats[0] && altDats.includes(b.datum)) patch.datum = st.dats[0];
+    }
     if (Object.keys(patch).length) await S.db.doc('buchungen/' + b.id).update({ ...patch, geaendert: jetztIso() });
   }
   for (const d of st.fehlend) {
@@ -1286,10 +1338,29 @@ async function fixInZyklus(f, E, datumGeaendert) {
   }
   return n;
 }
+/* Offene Zahlung, deren Fixkosten wegfallen: selbst angelegte löschen, von Hand eingetragene behalten */
+const fixLoesen = b => b.vonHand ? S.db.doc('buchungen/' + b.id).update({ fixId: null, vonHand: false, eigen: true, geaendert: jetztIso() }) : S.db.doc('buchungen/' + b.id).delete();
 async function fixUebernehmen() {
   const E = einst(); let n = 0;
-  const ok = await schreiben(async () => { for (const f of S.fix) n += await fixInZyklus(f, E, false); });
+  const ok = await schreiben(async () => { for (const f of S.fix) if (!fixStand(f, E).aehnlich.length) n += await fixInZyklus(f, E); });
   if (ok) toast(n ? `${n} Zahlung${n === 1 ? '' : 'en'} übernommen` : 'Alles schon übernommen');
+}
+/* Gleicher Name in den Fixkosten und von Hand: ist das dieselbe Rechnung? */
+const fixFragen = E => S.fix.flatMap(f => { const st = fixStand(f, E); return st.aehnlich.map(b => ({ f, b, st })); });
+const fixFrageText = ({ f, b, st }) => { const g = st.linked.find(x => x.fixId === f.id) || { betrag: f.betrag, datum: st.dats[0] }; return `Von Hand eingetragen sind ${eur(b.betrag)} (${tm(b.datum)}), in den Fixkosten stehen ${eur(g.betrag)} (${tm(g.datum)}). Ist das <b>dieselbe Rechnung</b>?`; };
+const fixFrageKnoepfe = ({ f, b }) => `<button class="btn" data-a="fix-dieselbe" data-id="${esc(b.id)}" data-f="${esc(f.id)}">Ja, dieselbe</button><button class="btn" data-a="fix-zwei" data-id="${esc(b.id)}" data-f="${esc(f.id)}">Nein, zwei Rechnungen</button>`;
+async function fixAntwort(id, fixId, dieselbe) {
+  const E = einst(), f = S.fix.find(x => x.id === fixId), b = S.buchungen.find(x => x.id === id); if (!f || !b) return;
+  const ref = x => S.db.doc('buchungen/' + x.id), zurueck = [...vorher(id)];
+  if (!dieselbe) return schreiben(async () => { await ref(b).update({ eigen: true, geaendert: jetztIso() }); await fixInZyklus(f, E); }, `${f.titel}: zählt als zwei Rechnungen`);
+  // Dieselbe: von Hand Eingetragenes bleibt, die offene aus den Fixkosten fällt weg. Ist nur die aus den Fixkosten bezahlt, bleibt die.
+  const g = fixStand(f, E).linked.filter(x => x.fixId === f.id && !x.vonHand), offen = g.find(x => !x.erledigt), bezahlt = g.find(x => x.erledigt);
+  if (offen) zurueck.push(...vorher(offen.id));
+  return schreiben(async () => {
+    if (!offen && bezahlt && !b.erledigt) return ref(b).delete();
+    if (offen) await ref(offen).delete();
+    await ref(b).update({ fixId: f.id, vonHand: true, geaendert: jetztIso() });
+  }, `${f.titel}: zählt nur einmal`, zurueck);
 }
 function abschlussFenster() {
   const R = rechnen(); const E = R.E;
@@ -1304,30 +1375,32 @@ function abschlussFenster() {
     <div><div class="kv"><span class="k">Dein Rest</span><b class="zahl amt">${eurOderStrich(R.jetzt)}</b></div>
       ${R.jetzt == null ? '' : `<p class="small muted amt">Konto ${eurS(R.konto)} · Bar ${eurS(R.bar)}</p>`}</div>
     <p>Neuer Zyklus: <b>${tm(neuVon)} – ${tmj(neuBis)}</b>. ${nFix} Fixkosten kommen von selbst mit.</p>
-    ${offen.length ? `<h3>Was ist mit dem, was noch offen ist?</h3>${offen.map((b, i) => `<div class="f"><span class="kv" style="padding:0"><span>${esc(b.titel)}, ${tm(b.datum)}</span><span class="amt">${eur(b.betrag)}</span></span>${seg('ab-o-' + i, [['mit', 'Kommt noch'], ['ok', b.art === 'zahlung' ? 'Ist bezahlt' : 'Ist da'], ['weg', 'Löschen']], 'mit')}</div>`).join('')}` : ''}
+    ${offen.length ? `<h3>Was ist mit dem, was noch offen ist?</h3>${offen.map((b, i) => `<div class="f"><span class="kv" style="padding:0"><span>${esc(b.titel)}, ${tm(b.datum)}</span><span class="amt">${eur(b.betrag)}</span></span>${seg('ab-o-' + i, [['mit', 'Kommt noch'], ['ok', b.art === 'zahlung' ? 'Ist bezahlt' : 'Ist da'], ['weg', 'Löschen']], 'mit')}${abgleichUnklar(b.datum) ? `<div class="f" id="ab-dw-${i}" hidden><span class="small">Beim Abgleich am ${zeitpunkt(E.abgleich.am)} schon ${b.art === 'einnahme' ? 'da' : 'weg'}?</span>${seg('ab-d-' + i, [['ja', 'Ja'], ['nein', 'Nein, danach']], drinVorschlag(b.datum))}</div>` : ''}</div>`).join('')}` : ''}
     ${einn.length ? `<div><h3>Welche Einnahme kommt wieder?</h3>${einn.map((b, i) => `<label class="check"><input type="checkbox" id="ab-m-${i}" ${b.monatlich ? 'checked' : ''}><span style="flex:1">${esc(b.titel)}</span><span class="amt">${eur(b.betrag)}</span></label>`).join('')}
       <p class="small muted">Sie steht dann als „erwartet“ da, mit dem Betrag von jetzt. Bitte später mit dem Lohnzettel vergleichen.</p></div>` : ''}
     ${fuss(false, 'Abschließen und neu starten')}`, async () => {
-      const ent = offen.map((b, i) => ({ b, w: segWert('ab-o-' + i) || 'mit' }));
+      const ent = offen.map((b, i) => ({ b, w: segWert('ab-o-' + i) || 'mit', drin: segWert('ab-d-' + i) === 'ja' }));
       const monatlich = new Map(einn.map((b, i) => [titelSchluessel(b.titel), !!($('#ab-m-' + i) && $('#ab-m-' + i).checked)]));
-      const ok = await zyklusAbschliessen({ ent, monatlich });
-      if (ok) schliesse(); return ok ? '' : 'Nicht abgeschlossen. Bitte nochmal versuchen.';
+      const ok = await zyklusAbschliessen({ ent, monatlich, fuer: E.zyklus.von });
+      if (ok) schliesse(); return ok ? '' : 'Nicht abgeschlossen. Es ist alles wie vorher. Bitte nochmal versuchen.';
     });
+  $('#sheet').addEventListener('seg', ev => { const m = /^ab-o-(\d+)$/.exec(ev.target.id), w = m && $('#ab-dw-' + m[1]); if (w) w.hidden = ev.detail !== 'ok'; });
 }
-async function zyklusAbschliessen({ ent = [], monatlich = null } = {}) {
+async function zyklusAbschliessen({ ent = [], monatlich = null, fuer = null } = {}) {
   const R = rechnen(); const E = R.E;
+  if (fuer && E.zyklus.von !== fuer) { setTimeout(() => toast('Dieser Zyklus ist schon abgeschlossen.'), 0); return true; }   // nie zwei Zyklen auf einmal
   const neuVon = plusTage(E.zyklus.bis, 1), neuBis = naechstesEnde(E);
   // Zahlen für den Verlauf: so, wie es nach den Entscheidungen oben aussieht
   let einErh = R.einErhalten, zahBez = R.zahBezahlt, endstand = R.jetzt, mitZah = 0;
   if (endstand != null) S.buchungen.forEach(b => { if (b.erledigt && b.datum > E.zyklus.bis) endstand -= wirkung(b); });
-  for (const { b, w } of ent) {
-    if (w === 'ok') { if (b.art === 'zahlung') { zahBez += b.betrag; if (endstand != null) endstand -= b.betrag; } else { einErh += b.betrag; if (endstand != null) endstand += b.betrag; } }
+  for (const { b, w, drin } of ent) {
+    if (w === 'ok') { if (b.art === 'zahlung') zahBez += b.betrag; else einErh += b.betrag; if (endstand != null && !drin) endstand += wirkung(b); }
     if (w === 'mit' && b.art === 'zahlung') mitZah += b.betrag;
   }
-  let n = 0, nEin = 0, nMit = 0;
+  let n = 0, nEin = 0, nMit = 0; const weg = new Set(ent.filter(x => x.w === 'weg').map(x => x.b.id));
   const ok = await schreiben(async () => {
-    for (const { b, w } of ent) {
-      if (w === 'ok') await S.db.doc('buchungen/' + b.id).update({ erledigt: true, erledigtAm: jetztIso(), geaendert: jetztIso() });
+    for (const { b, w, drin } of ent) {
+      if (w === 'ok') await S.db.doc('buchungen/' + b.id).update({ erledigt: true, erledigtAm: erledigtZeit(drin), geaendert: jetztIso() });
       else if (w === 'weg') await S.db.doc('buchungen/' + b.id).delete();
       else { await S.db.doc('buchungen/' + b.id).update({ zyklusVon: neuVon, geaendert: jetztIso() }); nMit++; }
     }
@@ -1336,12 +1409,12 @@ async function zyklusAbschliessen({ ent = [], monatlich = null } = {}) {
     const alt = snap.exists ? snap.data() : {};
     await einstRef().set({ ...alt, zyklus: { von: neuVon, bis: neuBis }, geaendert: jetztIso() });
     const E2 = { zyklus: { von: neuVon, bis: neuBis } };
-    for (const f of S.fix) n += await fixInZyklus(f, E2, false);
+    for (const f of S.fix) n += await fixInZyklus(f, E2);
     const gesehen = new Set();
     for (const b of [...R.ein].sort((x, y) => y.datum.localeCompare(x.datum))) {
       const k = titelSchluessel(b.titel); if (!k || gesehen.has(k)) continue; gesehen.add(k);
       const wieder = monatlich ? !!monatlich.get(k) : !!b.monatlich;
-      if (!!b.monatlich !== wieder) await S.db.doc('buchungen/' + b.id).update({ monatlich: wieder, geaendert: jetztIso() });
+      if (!!b.monatlich !== wieder && !weg.has(b.id)) await S.db.doc('buchungen/' + b.id).update({ monatlich: wieder, geaendert: jetztIso() });
       if (!wieder) continue;
       let datum = plusMonat(b.datum);
       if (datum < neuVon) datum = neuVon;
@@ -1381,26 +1454,41 @@ function importPruefen(inhalt) {
     try { d = JSON.parse(inhalt.slice(von, bis + 1)); } catch { throw 'kein-format'; }
   }
   if (!d || typeof d !== 'object' || !Array.isArray(d.buchungen)) throw 'In der Datei sind keine Buchungen. Ist das die richtige Sicherung?';
-  const karte = {}; let uebersprungen = 0;
+  const karte = {}; let uebersprungen = 0, doppelt = 0;
   const idOk = id => typeof id === 'string' && /^[A-Za-z0-9_\-.~:@+]{1,200}$/.test(id) && id !== '.' && id !== '..';
   const nimm = (sammlung, liste, gueltig) => (Array.isArray(liste) ? liste : []).forEach(x => {
     if (!x || typeof x !== 'object' || !idOk(x.id) || !gueltig(x)) { uebersprungen++; return; }
-    const { id, ...rest } = x; karte[`${sammlung}/${id}`] = rest;
+    const { id, ...rest } = x; let k = `${sammlung}/${id}`;
+    if (k in karte) {   // gleiche Nummer: genau gleicher Eintrag zählt einmal, verschiedene bleiben beide
+      if (JSON.stringify(karte[k]) === JSON.stringify(rest)) return;
+      let i = 2; while (`${k}-${i}` in karte) i++; k += '-' + i; doppelt++;
+    }
+    karte[k] = rest;
   });
   nimm('buchungen', d.buchungen, b => ['einnahme', 'zahlung', 'ausgabe', 'umbuchung', 'sparen'].includes(b.art) && typeof b.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.datum) && isFinite(Number(b.betrag)));
   nimm('fixkosten', d.fixkosten, f => typeof f.titel === 'string' && isFinite(Number(f.betrag)));
   nimm('bereiche', d.bereiche, b => typeof b.name === 'string');
   nimm('zyklen', d.zyklen, z => typeof z.von === 'string' && typeof z.bis === 'string');
-  if (d.einstellungen && typeof d.einstellungen === 'object') karte['haushalt/einstellungen'] = d.einstellungen;
+  const ohneEinst = !(d.einstellungen && typeof d.einstellungen === 'object');
+  if (!ohneEinst) karte['haushalt/einstellungen'] = d.einstellungen; else if (S.einst) karte['haushalt/einstellungen'] = S.einst;
   sparUmstellen(karte);
   const n = pre => Object.keys(karte).filter(k => k.startsWith(pre + '/')).length;
   const e = d.einstellungen || {};
   const text = `${n('buchungen')} Buchungen, ${n('fixkosten')} Fixkosten, ${n('bereiche')} eigene Bereiche, ${n('zyklen')} abgeschlossene Monate`
     + (e.namen ? ` · ${esc(e.namen.p1 || '')} &amp; ${esc(e.namen.p2 || '')}` : '')
     + (e.zyklus && e.zyklus.von && e.zyklus.bis ? ` · Zyklus ${tm(e.zyklus.von)} – ${tmj(e.zyklus.bis)}` : '')
-    + (uebersprungen ? ` · ${uebersprungen} unlesbare Einträge werden ausgelassen` : '') + '.';
-  const leer = !n('buchungen') && !n('fixkosten');
-  return { karte, text, leer };
+    + '.';
+  if (!n('buchungen') && !n('fixkosten')) throw 'Diese Sicherung ist leer. Es wurde nichts geändert. Wahrscheinlich ist es die falsche Datei.';
+  // Was würde gegenüber jetzt verloren gehen?
+  const fehlt = S.buchungen.filter(b => !karte['buchungen/' + b.id]).sort((a, b) => b.datum.localeCompare(a.datum));
+  const aelter = S.buchungen.filter(b => { const x = karte['buchungen/' + b.id]; return x && String(b.geaendert || '') > String(x.geaendert || ''); }).length;
+  const warnung = [
+    uebersprungen ? `${uebersprungen} ${uebersprungen === 1 ? 'Eintrag ist unlesbar und fehlt' : 'Einträge sind unlesbar und fehlen'} danach.` : '',
+    doppelt ? `${doppelt} ${doppelt === 1 ? 'Eintrag hat' : 'Einträge haben'} eine Nummer, die es schon gibt. Alle bleiben erhalten, bitte danach auf Doppeltes schauen.` : '',
+    aelter ? `${aelter} ${aelter === 1 ? 'Eintrag ist' : 'Einträge sind'} in der App neuer als in der Sicherung.` : '',
+    ohneEinst ? 'Namen, Zyklus und Kontostand fehlen in der Datei und bleiben wie jetzt.' : '',
+  ].filter(Boolean);
+  return { karte, text, fehlt, warnung, am: typeof d.exportiert === 'string' && !isNaN(new Date(d.exportiert)) ? d.exportiert : null };
 }
 async function loeschen(ziel) {
   if (!ziel) return;
@@ -1408,7 +1496,7 @@ async function loeschen(ziel) {
   if (ziel.startsWith('fix:')) {
     const id = ziel.slice(4); const E = einst();
     ok = await schreiben(async () => {
-      for (const b of S.buchungen.filter(b => b.fixId === id && !b.erledigt && b.datum >= E.zyklus.von && b.datum <= E.zyklus.bis)) await S.db.doc('buchungen/' + b.id).delete();
+      for (const b of S.buchungen.filter(b => b.fixId === id && !b.erledigt && b.datum >= E.zyklus.von && b.datum <= E.zyklus.bis)) await fixLoesen(b);
       await S.db.doc('fixkosten/' + id).delete();
     }, 'Fixkosten gelöscht');
   } else if (ziel.startsWith('bereich:')) {
@@ -1457,12 +1545,10 @@ document.addEventListener('click', async ev => {
   }
   if (a === 'alt-erledigt') {
     const b = S.buchungen.find(x => x.id === id); if (!b) return; el.disabled = true;
-    // Gab es danach schon einen Abgleich, steckt das Geld schon im Kontostand: dann den Kontostand nicht nochmal ändern
-    const ab = einst().abgleich, schonDrin = ab && ab.am && isoTag(new Date(ab.am)) >= b.datum;
-    await schreiben(() => S.db.doc('buchungen/' + id).update({ erledigt: true, erledigtAm: schonDrin ? null : jetztIso(), geaendert: jetztIso() }),
-      schonDrin ? `Vermerkt. Der Kontostand vom Abgleich am ${tm(isoTag(new Date(ab.am)))} enthält das schon.` : (b.art === 'zahlung' ? 'Als bezahlt vermerkt' : 'Als eingegangen vermerkt'), vorher(id));
+    await erledigtUmschalten(id, true); el.disabled = false;
     return;
   }
+  if (a === 'drin-ja' || a === 'drin-nein') { const b = S.buchungen.find(x => x.id === id); el.disabled = true; if (!b || await erledigtSetzen(b, true, a === 'drin-ja')) schliesse(); else el.disabled = false; return; }
   if (a === 'alt-mitnehmen') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).update({ zyklusVon: einst().zyklus.von, geaendert: jetztIso() }), 'Steht jetzt bei den offenen Zahlungen', vorher(id)); return; }
   if (a === 'alt-loeschen-frage') { el.outerHTML = `<button class="btn danger-btn" data-a="alt-loeschen-ja" data-id="${esc(id)}">Wirklich löschen?</button>`; return; }
   if (a === 'alt-loeschen-ja') { el.disabled = true; await schreiben(() => S.db.doc('buchungen/' + id).delete(), 'Gelöscht', vorher(id)); return; }
@@ -1475,7 +1561,7 @@ document.addEventListener('click', async ev => {
   if (a === 'zu-abheben') {
     const b = S.buchungen.find(x => x.id === id); if (!b) return; el.disabled = true;
     const { bereich, quelle, monatlich, vomVormonat, ...rest } = stripMeta(b);
-    await schreiben(() => S.db.doc('buchungen/' + id).set({ ...rest, art: 'umbuchung', richtung: 'konto-bar', titel: 'Geld abgehoben', erledigt: true, erledigtAm: b.erledigtAm || jetztIso(), geaendert: jetztIso() }), 'Zählt jetzt als abgehoben', vorher(id));
+    await schreiben(() => S.db.doc('buchungen/' + id).set({ ...rest, art: 'umbuchung', richtung: 'konto-bar', titel: 'Geld abgehoben', erledigt: true, erledigtAm: b.erledigtAm || null, geaendert: jetztIso() }), 'Zählt jetzt als abgehoben', vorher(id));
     return;
   }
   if (a === 'zu-sparen') {
@@ -1489,6 +1575,7 @@ document.addEventListener('click', async ev => {
   if (a === 'fix-neu') return fixFenster();
   if (a === 'fix-bearbeiten') { const f = S.fix.find(x => x.id === id); if (f) fixFenster(f); return; }
   if (a === 'fix-uebernehmen') { el.disabled = true; await fixUebernehmen(); return; }
+  if (a === 'fix-dieselbe' || a === 'fix-zwei') { el.disabled = true; await fixAntwort(id, el.dataset.f, a === 'fix-dieselbe'); return; }
   if (a === 'bereich-neu') return bereichFenster();
   if (a === 'bereich-bearbeiten') { const b = bereiche().find(x => x.id === id); if (b) bereichFenster(b); return; }
   if (a === 'abgleichen') return abgleichFenster();
@@ -1502,6 +1589,11 @@ document.addEventListener('click', async ev => {
   if (a === 'loeschen-ja') { el.disabled = true; return loeschen($('#sheet')?.dataset.loeschen); }
   if (a === 'sicherung') return sicherung();
   if (a === 'tabelle') return tabelle();
+  if (a === 'vorher-holen') {
+    const alt = S.db.vorherStand(); if (!alt) return; el.disabled = true;
+    if (await schreiben(async () => S.db.ersetzen(alt.daten))) { toast('Stand zurückgeholt'); location.hash = '#uebersicht'; } else render();
+    return;
+  }
   if (a === 'import-nein') { S.importVorschau = null; render(); return; }
   if (a === 'import-text') {
     const roh = ($('#import-text') && $('#import-text').value) || '';
@@ -1516,7 +1608,7 @@ document.addEventListener('click', async ev => {
     el.disabled = true;
     const ok = await schreiben(async () => S.db.ersetzen(S.importVorschau.karte));
     S.importVorschau = null;
-    if (ok) { toast('Sicherung eingespielt'); location.hash = '#uebersicht'; } else render();
+    if (ok) { toast('Sicherung eingespielt. Der alte Stand ist aufgehoben.'); location.hash = '#uebersicht'; } else render();
     return;
   }
 });
@@ -1561,16 +1653,34 @@ if (window.visualViewport) {
 /* ───────── Speicher auf diesem Gerät ─────────
    Gleiche Schnittstelle wie vorher (doc/collection/onSnapshot), aber alles bleibt im Browser. */
 const SPEICHER_KEY = 'haushaltsbuch_v1';
+const VORHER_KEY = 'haushaltsbuch_v1_vorher';   // der Stand vor dem letzten Einspielen einer Sicherung
 function lokalerSpeicher() {
   let daten = {};
   try { daten = sparUmstellen(JSON.parse(localStorage.getItem(SPEICHER_KEY) || '{}') || {}); } catch { daten = {}; }
   const hoerer = new Set();
   const kopie = v => v == null ? v : JSON.parse(JSON.stringify(v));
   const melden = () => setTimeout(() => hoerer.forEach(f => f()), 0);
+  let stapel = false, ersetzt = false;
+  const ablegen = () => { try { localStorage.setItem(SPEICHER_KEY, JSON.stringify(daten)); return true; } catch { return false; } };
   function sichern(rueckgaengig) {
-    try { localStorage.setItem(SPEICHER_KEY, JSON.stringify(daten)); }
-    catch (e) { rueckgaengig(); throw { code: 'quota_exceeded' }; }
+    if (stapel) return;   // gespeichert wird erst am Ende von alles()
+    // Voll? Dann zuerst die Kopie vom letzten Einspielen aufgeben, neue Einträge sind wichtiger
+    const ok = ablegen() || (!ersetzt && localStorage.getItem(VORHER_KEY) != null && (localStorage.removeItem(VORHER_KEY), ablegen()));
+    if (!ok) { rueckgaengig(); throw { code: 'quota_exceeded' }; }
     melden();
+  }
+  /* Mehrere Änderungen als ein Ganzes: geht eine schief, bleibt alles so, wie es vorher war. In fn nur auf den Speicher warten. */
+  async function alles(fn) {
+    if (stapel) return fn();
+    const alt = daten, kopieAlt = localStorage.getItem(VORHER_KEY); daten = { ...daten }; stapel = true;
+    try {
+      let r; try { r = await fn(); } finally { stapel = false; }
+      sichern(() => {}); return r;
+    } catch (e) {
+      daten = alt;
+      if (ersetzt) { try { if (kopieAlt == null) localStorage.removeItem(VORHER_KEY); else localStorage.setItem(VORHER_KEY, kopieAlt); } catch { /* nichts zu retten */ } }
+      throw e;
+    } finally { ersetzt = false; }
   }
   let zaehler = 0;
   const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + (zaehler++).toString(36);
@@ -1591,10 +1701,15 @@ function lokalerSpeicher() {
       hoerer.add(f); setTimeout(f, 0); return () => hoerer.delete(f);
     },
   });
-  const ersetzen = async neu => { const alt = daten; daten = kopie(neu); sichern(() => { daten = alt; }); };
+  /* Alles ersetzen. Der bisherige Stand wird vorher weggelegt; geht das nicht, wird nichts ersetzt. */
+  const ersetzen = async neu => {
+    try { localStorage.setItem(VORHER_KEY, JSON.stringify({ am: new Date().toISOString(), daten })); } catch { throw { code: 'quota_exceeded' }; }
+    ersetzt = true; daten = kopie(neu);
+  };
+  const vorherStand = () => { try { const v = JSON.parse(localStorage.getItem(VORHER_KEY) || 'null'); return v && v.daten && typeof v.daten === 'object' ? v : null; } catch { return null; } };
   // Zweiter Tab offen? Dann dort die Änderungen übernehmen.
   window.addEventListener('storage', e => { if (e.key === SPEICHER_KEY) { try { daten = sparUmstellen(JSON.parse(e.newValue || '{}') || {}); } catch { daten = {}; } melden(); } });
-  return { doc, collection, ersetzen };
+  return { doc, collection, ersetzen, alles, vorherStand };
 }
 /* Datei an das Gerät geben: am iPhone über das Teilen-Menü („In Dateien sichern“), sonst als Download */
 const geraetDownloads = {
