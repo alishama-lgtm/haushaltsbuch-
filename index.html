@@ -1094,13 +1094,15 @@ function monate(R) {
   const liste = zeitraeume(), M = liste.find(z => z.von === S.monat) || liste.find(z => z.jetzt); S.monat = M.von;
   const bs = [...M.posten].sort((a, b) => b.datum.localeCompare(a.datum));
   const art = (a, e) => summe(bs.filter(b => b.art === a && (e == null || !!b.erledigt === e)));
-  const erh = art('einnahme', true), erw = art('einnahme', false), bez = art('zahlung', true), off = art('zahlung', false), all = art('ausgabe');
+  // Nachgetragener Monat ohne einzelne Einträge: dann gelten die eingetragenen Summen
+  const nurSummen = !!M.rec && !bs.length, erw = art('einnahme', false), off = art('zahlung', false);
+  const [erh, bez, all] = nurSummen ? [M.rec.einnahmen, M.rec.rechnungen, M.rec.alltag].map(r2) : [art('einnahme', true), art('zahlung', true), art('ausgabe')];
   const diff = r2(erh - bez - all);
   const zyk = [...S.zyklen].sort((a, b) => String(b.von).localeCompare(String(a.von)));
   const ARTEN = [['', 'Alle'], ['einnahme', 'Einnahmen'], ['zahlung', 'Zahlungen'], ['ausgabe', 'Alltag']], nur = S.monatArt || '';
   const gezeigt = nur ? bs.filter(b => b.art === nur).sort((a, b) => b.betrag - a.betrag) : bs;
   const P = aufraeumPlan(M), A = aufraeumPlan(null);
-  const summenZeile = (art, titel, wert) => `<div class="row">${zeile({ a: 'monat-art', id: art, titel, rechts: wert, pfeil: true })}</div>`;
+  const summenZeile = (art, titel, wert) => `<div class="row">${zeile({ ...(nurSummen ? { a: 'zyklus-bearbeiten', id: M.rec.id } : { a: 'monat-art', id: art }), titel, rechts: wert, pfeil: true })}</div>`;
   return seite('Monate', 'Von Gehalt zu Gehalt', ['mehr', 'Mehr']) + `
   <div class="chips" role="group" aria-label="Monat wählen">${liste.map(z => `<button class="chip ${z === M ? 'on' : ''}" aria-pressed="${z === M}" data-a="monat" data-m="${z.von}">${z.name}</button>`).join('')}</div>
   <section class="card"><div><h2>${M.name}</h2><p class="muted">${tm(M.von)} – ${tmj(M.bis)}${M.jetzt ? ' · läuft gerade' : ''}</p></div><div>
@@ -1109,11 +1111,11 @@ function monate(R) {
       ${M.jetzt && R.start != null ? `${R.sparErledigt ? `<div class="kv"><span class="k">${R.sparErledigt < 0 ? 'Vom Sparkonto' : 'Aufs Sparkonto'}</span><span class="amt">${R.sparErledigt < 0 ? '+' : '−'} ${eur(R.sparErledigt)}</span></div>` : ''}
       <div class="kv total"><span class="k">= Jetzt da</span><span class="amt ${R.jetzt < 0 ? 'danger' : ''}">${eurS(R.jetzt)}</span></div>`
       : `<div class="kv total"><span class="k">${diff < 0 ? 'Mehr ausgegeben als eingenommen' : diff > 0 ? 'Mehr eingenommen als ausgegeben' : 'Einnahmen und Ausgaben gleich'}</span><span class="amt ${diff < 0 ? 'danger' : ''}">${eur(diff)}</span></div>
-      ${M.rec && M.rec.endstand != null ? `<div class="kv"><span class="k">Rest am Ende</span><span class="amt">${eurS(M.rec.endstand)}</span></div>` : ''}`}</div>
+      ${M.rec && M.rec.endstand != null ? `<div class="kv"><span class="k">Rest am Ende</span><span class="amt">${eurS(uebertragAus(M.rec))}</span></div>` : ''}`}</div>
     ${erw || off ? `<p class="small muted">Noch nicht dabei: ${[off ? `${eur(off)} offene Zahlungen` : '', erw ? `${eur(erw)} erwartete Einnahmen` : ''].filter(Boolean).join(' und ')}.</p>` : ''}</section>
   <section class="card" id="monat-liste"><div class="card-h"><h2>Einträge</h2><span class="muted small">${gezeigt.length}</span></div>
     <div class="seg eng" role="group" aria-label="Was zeigen?">${ARTEN.map(([v, t]) => `<button type="button" data-a="monat-filter" data-v="${v}" aria-pressed="${v === nur}">${t}</button>`).join('')}</div>
-    ${gezeigt.length ? `<p class="small muted">Stimmt etwas nicht? Antippen zum Ändern oder Löschen.${nur ? ' Die größten stehen oben.' : ''}</p><div class="rows">${gezeigt.map(b => buchungZeile(b)).join('')}</div>` : '<p class="muted">Keine Einträge.</p>'}</section>
+    ${gezeigt.length ? `<p class="small muted">Stimmt etwas nicht? Antippen zum Ändern oder Löschen.${nur ? ' Die größten stehen oben.' : ''}</p><div class="rows">${gezeigt.map(b => buchungZeile(b)).join('')}</div>` : `<p class="muted">${nurSummen ? 'Für diesen Monat sind nur die Summen eingetragen. Zum Ändern oben auf eine Summe tippen.' : 'Keine Einträge.'}</p>`}</section>
   <section class="card"><h2>Abgeschlossene Zyklen</h2>
     ${zyk.length ? `<div class="rows">${zyk.map(z => `<div class="row">${zeile({ a: 'zyklus-bearbeiten', id: z.id, titel: `${tm(z.von)} – ${tmj(z.bis)}`, sub: `Einnahmen ${eurOderStrich(z.einnahmen)} · Zahlungen ${eurOderStrich(z.rechnungen)} · Alltag ${eurOderStrich(z.alltag)}`, rechts: eurOderStrich(z.endstand), rechtsSub: 'Rest', pfeil: true })}</div>`).join('')}</div>` : '<p class="muted">Noch keine.</p>'}
     ${S.nurLesen ? '' : `<button class="btn" data-a="neu-zyklus">Früheren Monat nachtragen</button>`}</section>
