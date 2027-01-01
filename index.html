@@ -232,7 +232,7 @@ textarea { resize: vertical; }
     <div class="card"><h2>Haushaltsbuch wird geladen …</h2>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 15 · <span id="gespeichert">—</span></footer>
+  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 16 · <span id="gespeichert">—</span></footer>
 </div>
 <nav class="leiste" id="leiste" aria-label="Hauptmenü"><div class="innen">
   <a href="#uebersicht" data-t="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Übersicht</a>
@@ -920,25 +920,27 @@ function mehr(R) {
 /* ───────── Wohin ging mein Geld? ─────────
    Alles, was wirklich weg ist: bezahlte Zahlungen und Alltag, gleiche Namen zusammen („Miete Oktober“ und „Miete November“ sind „Miete“).
    Sparen und Abheben zählen nicht, das Geld ist noch da. */
+const MONAT_EGAL = new RegExp(MONAT_RE.source, 'gi');   // „Miete november“ ist auch Miete
 function wofuer(R, alles) {
   const liste = (alles ? S.buchungen.filter(b => b.art === 'zahlung' || b.art === 'ausgabe') : [...R.zah, ...R.aus]).filter(b => b.art === 'ausgabe' || b.erledigt);
   const bn = new Map(bereiche().map(b => [b.id, b.name])), karte = new Map();
   [...liste].sort((a, b) => a.datum.localeCompare(b.datum)).forEach(b => {
-    const titel = (b.titel || '').trim(), kurz = titel.replace(MONAT_RE, ' ').replace(/\b20\d\d\b/g, ' ').replace(/\s+/g, ' ').trim() || titel;
+    const titel = (b.titel || '').trim(), kurz = titel.replace(MONAT_EGAL, ' ').replace(/\b20\d\d\b/g, ' ').replace(/\s+/g, ' ').trim() || titel;
     const k = kurz ? titelSchluessel(kurz) || kurz : 'bereich:' + (b.bereich || ''), x = karte.get(k) || { k, s: 0, posten: [] };
     x.name = kurz ? ANZEIGE[k] || kurz : bn.get(b.bereich) || 'Ohne Namen';
     x.s = r2(x.s + (Number(b.betrag) || 0)); x.posten.push(b); karte.set(k, x);
   });
-  return { gesamt: summe(liste), seit: liste.reduce((m, b) => !m || b.datum < m ? b.datum : m, null), zeilen: [...karte.values()].sort((a, b) => b.s - a.s) };
+  return { alles: !!alles, gesamt: summe(liste), seit: liste.reduce((m, b) => !m || b.datum < m ? b.datum : m, null), zeilen: [...karte.values()].sort((a, b) => b.s - a.s) };
 }
-const wofuerZeilen = (W, n) => { const max = Math.max(...W.zeilen.map(x => x.s), 0.01); return `<div class="rows wofuer">${W.zeilen.slice(0, n).map(x => `<div class="row">${zeile({ a: 'wofuer', id: x.k, titel: esc(x.name), sub: `${x.posten.length}× · ${Math.max(1, Math.round(x.s / (W.gesamt || 1) * 100))} %`, rechts: eur(x.s), extra: `<div class="prog"><i style="width:${(x.s / max * 100).toFixed(1)}%"></i></div>`, pfeil: true })}</div>`).join('')}</div>`; };
+/* Der Zeitraum steckt im Knopf: das Fenster zeigt immer genau das, was in der Zeile stand */
+const wofuerZeilen = (W, n, knapp) => { const max = Math.max(...W.zeilen.map(x => x.s), 0.01); return `<div class="rows wofuer">${W.zeilen.slice(0, n).map(x => `<div class="row">${zeile({ a: W.alles ? 'wofuer-alles' : 'wofuer-zyklus', id: x.k, titel: esc(x.name), sub: knapp ? '' : `${x.posten.length}× · ${Math.max(1, Math.round(x.s / (W.gesamt || 1) * 100))} %`, rechts: eur(x.s), extra: `<div class="prog"><i style="width:${(x.s / max * 100).toFixed(1)}%"></i></div>`, pfeil: true })}</div>`).join('')}</div>`; };
 /* Ein Posten, zum Beispiel Zigaretten: Summe, Monat für Monat und jeder Eintrag */
-function wofuerFenster(k) {
-  const x = wofuer(rechnen(), S.wofuerAlles).zeilen.find(y => y.k === k); if (!x) return;
+function wofuerFenster(k, alles) {
+  const x = wofuer(rechnen(), alles).zeilen.find(y => y.k === k); if (!x) return;
   const monate = {}; x.posten.forEach(b => { const m = b.datum.slice(0, 7); monate[m] = r2((monate[m] || 0) + (Number(b.betrag) || 0)); });
   const ml = Object.entries(monate).sort((a, b) => b[0].localeCompare(a[0])).map(([m, s]) => ({ name: monatName(m), s }));
   oeffne(esc(x.name), `
-    <div class="kv"><span class="k">${S.wofuerAlles ? `seit ${tmj(x.posten[0].datum)}` : 'In diesem Zyklus'}</span><b class="zahl amt">${eur(x.s)}</b></div>
+    <div class="kv"><span class="k">${alles ? `seit ${tmj(x.posten[0].datum)}` : 'In diesem Zyklus'}</span><b class="zahl amt">${eur(x.s)}</b></div>
     ${ml.length > 1 ? `<div><h3>Monat für Monat</h3>${balken(ml)}</div>` : ''}
     <div><h3>${x.posten.length === 1 ? 'Ein Eintrag' : x.posten.length + ' Einträge'}</h3><div class="rows" style="margin:0">${[...x.posten].reverse().map(b => buchungZeile(b)).join('')}</div></div>
     <div style="height:calc(var(--s2) + var(--unten))"></div>`, async () => '');
@@ -946,7 +948,7 @@ function wofuerFenster(k) {
 function wofuerKarte(R) {
   const W = wofuer(R, false); if (!W.zeilen.length) return '';
   return `<section class="card" id="wofuer"><div class="card-h"><h2>Wohin ging mein Geld?</h2><b class="amt">${eur(W.gesamt)}</b></div>
-    ${wofuerZeilen(W, 4)}<a class="link" href="#verlauf">${W.zeilen.length > 4 ? `Alle ${W.zeilen.length} zeigen` : 'Mehr dazu'}</a></section>`;
+    ${wofuerZeilen(W, 6, true)}<a class="link" href="#verlauf">${W.zeilen.length > 6 ? `Alle ${W.zeilen.length} zeigen` : 'Mehr dazu'}</a></section>`;
 }
 function verlauf(R) {
   const W = wofuer(R, S.wofuerAlles), viele = W.zeilen.length > 8 && !S.wofuerLang;
@@ -1653,7 +1655,7 @@ document.addEventListener('click', async ev => {
   if (a === 'abgleichen') return abgleichFenster();
   if (a === 'neu-zyklus') return zyklusFenster();
   if (a === 'zyklus-bearbeiten') { const z = S.zyklen.find(x => x.id === id); if (z) zyklusFenster(z); return; }
-  if (a === 'wofuer') return wofuerFenster(id);
+  if (a === 'wofuer-zyklus' || a === 'wofuer-alles') return wofuerFenster(id, a === 'wofuer-alles');
   if (a === 'wofuer-zeit') { S.wofuerAlles = !!el.dataset.v; S.wofuerLang = false; render(); return; }
   if (a === 'wofuer-lang') { S.wofuerLang = true; render(); return; }
   if (a === 'monat') { S.monat = el.dataset.m; render(); return; }
