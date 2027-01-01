@@ -217,7 +217,7 @@ textarea { resize: vertical; }
     <div class="card"><h2>Haushaltsbuch wird geladen …</h2>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 10 · <span id="gespeichert">—</span></footer>
+  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 11 · <span id="gespeichert">—</span></footer>
 </div>
 <nav class="leiste" id="leiste" aria-label="Hauptmenü"><div class="innen">
   <a href="#uebersicht" data-t="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Übersicht</a>
@@ -416,10 +416,14 @@ function rechnen() {
     w.nochTage = w.jetzt ? tageZwischen(t, w.bis) + 1 : (w.vorbei ? 0 : w.tage);
   });
   R.dieseWoche = R.wochen.find(w => w.jetzt) || null;
-  // Was im Zyklus fürs Einkaufen noch frei ist, gleichmäßig auf die restlichen Tage. Wurde vorher mehr ausgegeben, wird es pro Tag weniger.
+  // Einkaufen pro Tag: das freie Budget, aber nie mehr als nach allen Zahlungen und dem Sparen wirklich übrig ist, geteilt durch die restlichen Tage.
+  // Ohne Kontostand ist „übrig“ unbekannt, dann zählt nur das Budget.
   R.tageRest = t > z.bis ? 0 : tageZwischen(t < z.von ? z.von : t, z.bis) + 1;
   R.lmFrei = lm ? lm.frei : null;
-  R.proTag = lm && R.tageRest > 0 ? r2(Math.max(0, lm.frei) / R.tageRest) : 0;
+  R.einkaufGeld = lm ? r2(Math.max(0, R.uebrig == null ? lm.frei : Math.min(lm.frei, R.uebrig))) : 0;
+  R.einkaufFehlt = lm && lm.frei > 0 && R.uebrig != null ? r2(Math.max(0, lm.frei - R.uebrig)) : 0;   // so viel fehlt für das ganze Budget
+  R.proTag = R.tageRest > 0 ? r2(R.einkaufGeld / R.tageRest) : 0;
+  R.planProTag = lm && R.tageRest > 0 ? r2(Math.max(0, lm.frei) / R.tageRest) : 0;
   R.normalProTag = r2(E.wochenbudget / 7);
   R.wochen.forEach(w => { if (!w.vorbei) w.nochFrei = r2(R.proTag * w.nochTage); });
   return R;
@@ -710,7 +714,11 @@ const rechenweg = R => `<div class="kv"><span class="k">Jetzt da</span><span cla
   <div class="kv"><span class="k">+ kommt noch</span><span class="amt">${eur(R.einOffen)}</span></div>
   <div class="kv"><span class="k">− offene Zahlungen</span><span class="amt">${eur(R.zahOffen)}</span></div>
   <div class="kv"><span class="k">− noch zu sparen</span><span class="amt">${eur(R.sparOffen)}</span></div>
-  <div class="kv total"><span class="k">= Übrig</span><span class="amt">${eurOderStrich(R.uebrig)}</span></div>`;
+  <div class="kv total"><span class="k">= Übrig</span><span class="amt">${eurOderStrich(R.uebrig)}</span></div>
+  ${R.lmFrei > 0 && R.E.wochenbudget > 0 && R.tageRest > 0 && R.uebrig != null ? `<h3 style="padding-top:16px">Für Einkäufe</h3>
+  <div class="kv"><span class="k">Budget, noch frei</span><span class="amt">${eur(R.lmFrei)}</span></div>
+  <div class="kv"><span class="k">höchstens, was übrig ist</span><span class="amt">${eur(R.einkaufGeld)}</span></div>
+  <div class="kv total"><span class="k">÷ ${R.tageRest} ${R.tageRest === 1 ? 'Tag' : 'Tage'} = pro Tag</span><span class="amt">${eur(R.proTag)}</span></div>` : ''}`;
 
 /* ───────── Übersicht ───────── */
 function uebersicht(R) {
@@ -719,7 +727,7 @@ function uebersicht(R) {
   const inWoche = offen.filter(b => b.datum <= bald), naechste = (inWoche.length ? inWoche : offen).slice(0, 5);
   const zuletzt = S.buchungen.filter(b => b.erledigt && b.art !== 'zahlung').sort((a, b) => String(b.erstellt || b.datum).localeCompare(String(a.erstellt || a.datum))).slice(0, 4);
   const einkauf = R.lmFrei == null || !(E.wochenbudget > 0) || R.tageRest < 1 ? '' : R.lmFrei > 0
-    ? `<div class="hz"><span class="k">Für Einkäufe</span><b class="z kl amt">${eur(R.proTag)} pro Tag</b><span class="n">noch ${eur(R.lmFrei)} bis ${tm(E.zyklus.bis)}</span></div>`
+    ? `<div class="hz"><span class="k">Für Einkäufe</span><b class="z kl amt ${R.einkaufGeld > 0 ? '' : 'danger'}">${eur(R.proTag)} pro Tag</b><span class="n">${R.einkaufGeld > 0 ? `noch ${eur(R.einkaufGeld)} bis ${tm(E.zyklus.bis)}` : 'Dafür ist gerade nichts übrig.'}${R.einkaufFehlt > 0 ? ` Für die geplanten ${eur(R.lmFrei)} fehlen ${eur(R.einkaufFehlt)}` : ''}</span></div>`
     : `<div class="hz"><span class="k">Für Einkäufe</span><b class="z kl danger amt">− ${eur(R.lmFrei)}</b><span class="n">Das Einkaufsbudget ist überzogen.</span></div>`;
   return `
   <section class="card hero" aria-label="Kontostand">
@@ -817,12 +825,13 @@ function budgets(R) {
   const prog = b => { const ueber = b.frei < 0; return `<div class="prog ${ueber ? 'over' : ''}"><i style="width:${Math.min(100, b.ausgegeben / b.budget * 100).toFixed(1)}%"></i></div>`; };
   const bereichZeile = b => `<div class="row">${zeile({ a: 'bereich-bearbeiten', id: b.id, titel: esc(b.name), sub: b.budget > 0 ? (b.frei < 0 ? `${eur(b.frei)} drüber` : `noch ${eur(b.frei)} von ${eur(b.budget)}`) : '', subCls: b.frei < 0 && b.budget > 0 ? 'danger' : '', rechts: eur(b.ausgegeben), extra: b.budget > 0 ? prog(b) : '', pfeil: true })}</div>`;
   const basis = S.mitErwartet ? R.uebrig : R.uebrigOhne;
-  const woche = x => `<div class="kv"><span class="k">${x.jetzt ? '<b style="color:var(--ink)">Diese Woche</b>' : `${tm(x.von)} – ${tm(x.bis)}`}<br><span class="small">${x.vorbei ? `${eur(x.ausgegeben)} von ${eur(x.betrag)} ausgegeben` : x.jetzt ? `bis ${tm(x.bis)}, schon ${eur(x.ausgegeben)} ausgegeben` : 'geplant'}</span></span><b class="amt ${x.vorbei && x.rest < 0 ? 'danger' : ''}">${x.vorbei ? eurS(x.rest) : eur(x.nochFrei)}</b></div>`;
+  const woche = x => `<div class="kv"><span class="k">${x.jetzt ? '<b style="color:var(--ink)">Diese Woche</b>' : `${tm(x.von)} – ${tm(x.bis)}`}<br><span class="small">${x.vorbei ? `${eur(x.ausgegeben)} von ${eur(x.betrag)} ausgegeben` : x.jetzt ? `bis ${tm(x.bis)}, schon ${eur(x.ausgegeben)} ausgegeben` : R.einkaufFehlt > 0 ? 'möglich' : 'geplant'}</span></span><b class="amt ${x.vorbei && x.rest < 0 ? 'danger' : ''}">${x.vorbei ? eurS(x.rest) : eur(x.nochFrei)}</b></div>`;
   return seite('Budgets', `${tm(E.zyklus.von)} – ${tmj(E.zyklus.bis)} · ${restText(E)}`) + `
   ${lm ? `<section class="card"><div class="card-h"><h2>Einkaufen</h2><b class="zahl amt ${lm.frei < 0 ? 'danger' : ''}">${lm.frei < 0 ? '− ' : ''}${eur(lm.frei)}</b></div>
     ${lm.budget > 0 ? prog(lm) : ''}
-    <p class="${lm.frei < 0 ? 'danger' : ''}">${lm.frei < 0 ? 'Das Budget ist überzogen.' : R.tageRest > 0 ? `noch frei von ${eur(lm.budget)}, das sind <b class="amt">${eur(R.proTag)}</b> pro Tag` : 'übrig geblieben'}</p>
-    ${lm.frei > 0 && R.tageRest > 0 && R.proTag < R.normalProTag - 0.5 ? `<p class="small muted">Geplant waren ${eur(R.normalProTag)} pro Tag. Bisher wurde mehr ausgegeben, darum ist es jetzt weniger.</p>` : ''}
+    <p class="${lm.frei < 0 ? 'danger' : ''}">${lm.frei < 0 ? 'Das Budget ist überzogen.' : R.tageRest > 0 ? `noch frei von ${eur(lm.budget)}${R.einkaufFehlt > 0 ? '' : `, das sind <b class="amt">${eur(R.proTag)}</b> pro Tag`}` : 'übrig geblieben'}</p>
+    ${R.einkaufFehlt > 0 && R.tageRest > 0 ? `<p class="danger">${R.einkaufGeld > 0 ? `Übrig sind dafür aber nur ${eur(R.einkaufGeld)}` : 'Dafür ist aber gerade nichts übrig'}, das sind <b class="amt">${eur(R.proTag)}</b> pro Tag.</p>` : ''}
+    ${lm.frei > 0 && R.tageRest > 0 && R.planProTag < R.normalProTag - 0.5 ? `<p class="small muted">Geplant waren ${eur(R.normalProTag)} pro Tag. Bisher wurde mehr ausgegeben, darum ist vom Budget jetzt weniger da.</p>` : ''}
     <button class="btn" data-a="bereich-bearbeiten" data-id="${esc(lm.id)}">Einträge und Budget</button>
     <details class="how" data-d="wochen"><summary>Woche für Woche</summary><div>${R.wochen.map(woche).join('')}</div></details></section>` : ''}
   <section class="card"><div class="card-h"><h2>Andere Bereiche</h2><b class="amt">${eur(summe(andere, b => b.ausgegeben))}</b></div>
