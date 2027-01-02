@@ -197,6 +197,7 @@ details.punkt .innen { display: flex; flex-direction: column; gap: var(--s3); pa
 .foot { color: var(--muted); font-size: var(--fs-s); text-align: center; }
 details.how > :not(summary) { margin-top: var(--s1); }
 .row.az { display: block; padding: var(--s3) 0; } .az .tt { min-width: 0; overflow-wrap: anywhere; } .az.done .kv { color: var(--muted); text-decoration: line-through; }
+.az-z { padding: 2px 0; } .az-z .tx { flex: 1; min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; } .az-u > .az-z { flex: 1; min-width: 0; }
 .az-u { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); } .az-u > select { width: auto; flex: 0 1 58%; min-width: 0; text-overflow: ellipsis; } .az-u > span { flex: 1; }
 .sheet details.punkt > summary { min-height: 56px; gap: var(--s3); } .sheet details.punkt > summary .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .sheet details.punkt > summary .pfeil { flex: none; width: 20px; height: 20px; color: var(--muted); margin-left: -4px; } .az .seg { margin-top: var(--s2); }
@@ -242,7 +243,7 @@ textarea { resize: vertical; }
     <div class="card"><h2>Haushaltsbuch wird geladen …</h2>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 21 · <span id="gespeichert">—</span></footer>
+  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 22 · <span id="gespeichert">—</span></footer>
 </div>
 <nav class="leiste" id="leiste" aria-label="Hauptmenü"><div class="innen">
   <a href="#uebersicht" data-t="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Übersicht</a>
@@ -344,7 +345,7 @@ function einst() {
   return {
     starttag, namen: { p1: e.namen?.p1 || 'Person 1', p2: e.namen?.p2 || 'Person 2' },
     konten: { konto: e.konten?.konto || 'Bank Austria', revolut: e.konten?.revolut || 'Revolut' },
-    zyklus: { von, bis },
+    zyklus: { von, bis }, auszugAb: e.auszugAb || null,
     sparziel: Number(e.sparziel) || 0,
     gespartVorher: Number(e.gespartVorher) || 0,
     sparbetrag: Number(e.sparbetrag) || 0,
@@ -1076,7 +1077,7 @@ async function aufraeumen(monat) {
     if (k && neu[k]) neu[k] = { ...neu[k], endstand: vorR.uebertrag, endstandZyklusende: true, abgeschlossenAm: abschlussZeit(letzter), standAm: jetztIso() };
     neu['haushalt/einstellungen'] = e;
     // Gelöschtes soll beim nächsten Einlesen nicht wiederkommen
-    const el = neu['haushalt/einlesen'], ab = monat ? plusTage(monat.bis, 1) : P.von; if (el && el.ab && el.ab < ab) neu['haushalt/einlesen'] = { ...el, ab };
+    const el = neu['haushalt/einlesen'], ab = monat ? plusTage(monat.bis, 1) : P.von; if (el && el.ab && el.ab < ab) neu['haushalt/einlesen'] = { ...el, ab }; if (e.auszugAb && e.auszugAb < ab) e.auszugAb = ab;
     await S.db.ersetzen(neu, 'loeschen');
   }, `${P.weg.length} ${P.weg.length === 1 ? 'Eintrag' : 'Einträge'} gelöscht`, 'stand');
 }
@@ -1797,8 +1798,20 @@ function baZeile({ tag, text, w }, stichtag) {
 }
 
 /* ── Zuordnen ── */
-/* Ab wann wird eingetragen? Ab dem laufenden Zyklus, oder ab dort, wo das Einlesen einmal begonnen hat */
-const azAb = () => { const von = einst().zyklus.von, e = S.einlesen; return e && e.ab && e.ab < von ? e.ab : von; };
+/* Ab wann zählt ein Auszug? Ab dem Tag, den man selbst festlegt. Sonst ab dem laufenden Zyklus, oder ab dort, wo das Einlesen einmal begonnen hat. */
+const azFest = () => { const t = einst().auszugAb; return /^\d{4}-\d{2}-\d{2}$/.test(t || '') ? t : null; };
+const azAb = () => { const von = einst().zyklus.von, e = S.einlesen; return azFest() || (e && e.ab && e.ab < von ? e.ab : von); };
+/* Bei einem festen Tag gilt der Einkauf: am 31.12. gekauft und am 2.1. gebucht ist noch „davor“ */
+const azDavor = r => (azFest() ? r.kauf : r.datum) < azAb();
+async function azAbSetzen(tag) {
+  if (!/^20\d\d-\d{2}-\d{2}$/.test(tag || '') || tag === azAb()) return false;
+  const ok = await einstAendern({ auszugAb: tag }, `Gezählt wird ab ${tmj(tag)}`);
+  if (ok) S.einst = { ...(S.einst || {}), auszugAb: tag };   // sofort, nicht erst mit der nächsten Meldung vom Speicher
+  return ok;
+}
+/* Übernommen wird der Tag erst beim Verlassen des Feldes: am iPhone ist der Kalender sonst nach jeder Bewegung wieder zu. true = er hat sich geändert */
+const azAbLesen = () => azAbSetzen($('#az-ab')?.value);
+const azAbFeld = () => `<label class="f" for="az-ab">Gezählt wird ab<input type="date" id="az-ab" value="${azAb()}"></label>`;
 const worte = t => String(t || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').split(/[^a-z0-9]+/).filter(w => w.length > 3 && !/^(bank|wien|austria|oesterreich|versicherung|gmbh|geld|rechnung)$/.test(w));
 const aehnlicherName = (a, b) => { const x = titelSchluessel(a), y = titelSchluessel(b); return (x.length > 2 && y.length > 2 && (x.includes(y) || y.includes(x))) || worte(a).some(w => worte(b).includes(w)); };
 /* Könnte dieser Eintrag dieselbe Zahlung sein? Je kleiner die Zahl, desto besser passt es, null = nein */
@@ -1835,7 +1848,7 @@ function azGleiche(key, r) {
   const tage = a.start ? tageZwischen(a.start, b.tag) : tageZwischen(b.start, a.tag); return tage >= 0 && tage <= 15 ? anders + tage : null;   // vom Einkauf bis zur Buchung
 }
 function azPlan() {
-  const { D, W } = AZ, o = D.ort, P = { da: 0, schon: [], alt: 0, nurSummen: 0, geaendert: [], storno: [], andere: [], hand: [], gruppen: [] }, ab = W.alt ? '' : azAb(), e = S.einlesen || {};
+  const { D, W } = AZ, o = D.ort, P = { da: 0, schon: [], nurSummen: 0, geaendert: [], storno: [], andere: [], hand: [], gruppen: [], aus: [] }, e = S.einlesen || {};
   const eigene = S.buchungen.filter(b => b.beleg && b.beleg[o] && !b.beleg[o].endsWith('|g')), fest = new Map(eigene.map(b => [b.beleg[o], b])), spuren = new Map(eigene.filter(b => b.spur).map(b => [b.spur, b])), vorgemerkt = eigene.filter(b => b.vorgemerkt != null);
   const fertig = new Set(), rest = [], lebt = new Set(D.zeilen.filter(r => r.status !== 'weg').map(r => r.key)), frei = b => !!b && !fertig.has(b.id), offen = []; P.drin = fertig;
   const passt = (b, r) => { fertig.add(b.id); if (b.vorgemerkt != null && (r.status === 'da' || r2(Math.abs(azKey(b.beleg[o]).betrag)) !== r2(Math.abs(r.betrag)))) P.geaendert.push({ r: r.start ? r : { ...r, kauf: azKey(b.beleg[o]).start || r.kauf }, b }); else { P.da++; if (r.status === 'offen' && b.vorgemerkt == null) P.schon.push({ r, b }); } };
@@ -1872,13 +1885,13 @@ function azPlan() {
   for (const r of rest) {
     const b = hand.get(r);
     if (b && b.beleg) { P.andere.push({ r, b }); P.drin.add(b.id); continue; }   // kennt die App schon aus dem anderen Auszug
-    if (r.datum < ab) { P.alt++; continue; }
     if (summen.some(z => r.datum >= z.von && r.datum <= z.bis)) { P.nurSummen++; continue; }
+    const davor = azDavor(r); if (!(W.z.has(r.key) ? W.z.get(r.key) : !davor && !ausgelassen(r) && !r.tausch)) { P.aus.push({ r, davor }); continue; }   // zählt nicht
     if (b) {
       const unsicher = !!r.karte && (b.art === 'zahlung' || b.art === 'einnahme') && !aehnlicherName(b.titel, r.titel), zwei = W.zwei.has(r.key) ? W.zwei.get(r.key) : unsicher;   // runde Beträge sind oft zufällig gleich
       P.hand.push({ r, b, zwei }); if (!zwei) { P.drin.add(b.id); continue; }
     }
-    const k = (r.um || `${r.w < 0 ? 'aus' : r.zurueck || r.storno ? 'zurueck' : 'ein'}|${titelSchluessel(r.titel) || r.titel}`) + (ausgelassen(r) ? '|weg' : ''), g = karte.get(k) || { k, titel: r.um ? umTitel(r.um) : r.titel, zeilen: [], raus: r.w < 0 };
+    const k = (r.um || `${r.w < 0 ? 'aus' : r.zurueck || r.storno ? 'zurueck' : 'ein'}|${titelSchluessel(r.titel) || r.titel}`), g = karte.get(k) || { k, titel: r.um ? umTitel(r.um) : r.titel, zeilen: [], raus: r.w < 0 };
     g.zeilen.push(r); karte.set(k, g);
   }
   const bs = bereiche(), sonst = bs.some(b => b.id === 'sonstiges') ? 'b:sonstiges' : 'b:' + bs[bs.length - 1].id;
@@ -1886,7 +1899,7 @@ function azPlan() {
     const r = g.zeilen[0], tk = titelSchluessel(r.titel), eigen = bereichMitNamen(tk), x = info.get(tk);
     const gelernt = (e.regeln || {})[g.k], vonHand = x && x.n && x.bereich !== 'lebensmittel' && x.bereich !== 'sonstiges' ? 'b:' + x.bereich : null;
     g.bereich = eigen ? 'b:' + eigen.id : gruppeFuer(r) || vonHand;
-    const std = [W.g[g.k], ausgelassen(r) || r.tausch ? 'weg' : null, gelernt, r.um ? 'um:' + r.um : null, r.zurueck || r.storno ? 'zurueck' : null, g.raus ? null : 'ein', eigen ? g.bereich : null, r.rechnung ? 'zahlung' : null, g.bereich];
+    const std = [W.g[g.k], gelernt, r.um ? 'um:' + r.um : null, r.zurueck || r.storno ? 'zurueck' : null, g.raus ? null : 'ein', eigen ? g.bereich : null, r.rechnung ? 'zahlung' : null, g.bereich];
     g.wahl = std.find(wahlGueltig) || ''; g.unbekannt = !g.wahl; if (!g.wahl) g.wahl = wahlGueltig(W.alle) ? W.alle : sonst;
     g.summe = summe(g.zeilen, y => Math.abs(g.wahl.startsWith('um:') ? y.betrag : y.w)); g.gebuehr = summe(g.zeilen, y => y.gebuehr);
   });
@@ -1910,7 +1923,7 @@ function azSchritte(P, neueId, bereichId, am) {
   P.storno.forEach(({ b }) => { out.push([b.id, b.warOffen ? { ...b.warOffen, geaendert: am } : null]); const g = gebuehrZu(b); if (g) out.push([g.id, null]); });   // war es eine geplante Rechnung, ist sie wieder offen
   // Die zweite Seite einer Umbuchung: ab wann zählt sie auf diesem Konto?
   P.andere.forEach(({ r, b }) => out.push([b.id, { ...stripMeta(b), beleg: { ...b.beleg, [o]: r.key }, ...merk(r, true), zeit: { ...(b.zeit || {}), [o]: r.am }, geaendert: am }]));
-  P.andere.filter(({ r }) => AZ.W.alt || r.datum >= azAb()).forEach(({ r }) => gebuehr(r));
+  P.andere.filter(({ r }) => !azDavor(r)).forEach(({ r }) => gebuehr(r));
   P.hand.filter(x => !x.zwei).forEach(({ r, b }) => {
     const { bereich, quelle, ...rest } = stripMeta(b), d = { ...rest, beleg: { ...(b.beleg || {}), [o]: r.key }, ...merk(r, !!r.um), ...(r.status === 'offen' && !b.erledigt ? { warOffen: stripMeta(b) } : {}), erledigt: true, erledigtAm: b.erledigt ? b.erledigtAm || null : r.am, betrag: Math.abs(r.um ? r.betrag : r.w), geaendert: am };
     if (r.um) Object.assign(d, { art: 'umbuchung', richtung: r.um, titel: umTitel(r.um) }); else { d.quelle = o; if (bereich) d.bereich = bereich; if (b.vomVormonat) d.vomVormonat = false; }
@@ -1918,7 +1931,7 @@ function azSchritte(P, neueId, bereichId, am) {
     if (!b.erledigt && (!b.fixId || (b.zyklusVon || zyklusVonTag(b.datum)) === zyklusVonTag(r.datum))) aufTag(d, r);
     out.push([b.id, d]); if (r.um) gebuehr(r);
   });
-  P.gruppen.filter(g => g.wahl !== 'weg').flatMap(g => g.zeilen.map(r => [g, r])).sort((a, b) => b[1].datum.localeCompare(a[1].datum) || b[1].am.localeCompare(a[1].am)).forEach(([g, r]) => {
+  P.gruppen.flatMap(g => g.zeilen.map(r => [g, r])).sort((a, b) => b[1].datum.localeCompare(a[1].datum) || b[1].am.localeCompare(a[1].am)).forEach(([g, r]) => {
     const d = neuAus(r);
     if (g.wahl.startsWith('um:')) {
       const richtung = g.wahl.slice(3); out.push([neueId(), { ...d, ...merk(r, true), art: 'umbuchung', richtung, titel: umTitel(richtung), betrag: Math.abs(r.betrag), ...(r.kaufAm ? { erledigtAm: r.kaufAm } : {}), zeit: { [o]: r.am } }]);
@@ -1954,18 +1967,20 @@ async function azLaden(datei) {
   else if (anfang.startsWith('PK')) throw 'Das ist eine Excel-Mappe. Ich brauche die Datei direkt aus Revolut, sie endet auf „.csv“.';
   else D = revolutLesen(new TextDecoder('utf-8').decode(bytes));
   const m = Number(datei.lastModified) || 0, a = einst().abgleich; if (D.ort === 'revolut' && m <= Date.now() && (D.pdf ? isoTag(new Date(m)) === D.erstellt : m > Date.parse(D.standAm))) D.standAm = new Date(m).toISOString();
-  AZ = { D, W: { alt: false, alle: '', g: {}, zwei: new Map(), auf: new Set(['unbekannt']), stand: a && a.am && a[D.ort] !== undefined && a.am > D.standAm ? 'app' : 'datei' } };
+  AZ = { D, W: { alle: '', g: {}, z: new Map(), zwei: new Map(), auf: new Set(['unbekannt']), stand: a && a.am && a[D.ort] !== undefined && a.am > D.standAm ? 'app' : 'datei' } };
 }
 function azStart(fehler) {
   AZ = null; const e = S.einlesen;
   oeffne('Kontoauszug einlesen', `
     <p class="muted">Die App liest den Auszug, ordnet alles ein und zeigt es dir vor dem Speichern. Von Hand trägst du nur noch ein, was du bar zahlst. Die Datei bleibt auf diesem Handy.</p>
     ${fehler ? `<p class="danger" role="alert">${esc(fehler)}</p>` : ''}
+    ${azAbFeld()}<p class="small muted">Was davor war, zählt nicht. Im Auszug kannst du danach jede Zeile einzeln an- und abwählen.</p>
     <label class="btn primary voll" for="az-datei">Datei auswählen</label><input type="file" id="az-datei" class="vh" accept=".csv,.pdf,text/csv,application/pdf,text/comma-separated-values,text/plain">
     <div><h3>${esc(ortName('konto'))}</h3><p class="muted">Der Kontoauszug als PDF.${e && e.bis && e.bis.konto ? ` Eingelesen bis ${tmj(e.bis.konto)}.` : ''}</p></div>
     <div><h3>${esc(ortName('revolut'))}</h3><p class="muted">Auf „Mehr“ (drei Punkte), dann „Kontoauszug“. PDF oder Excel, beides geht.${e && e.bis && e.bis.revolut ? ` Eingelesen bis ${tmj(e.bis.revolut)}.` : ''}</p></div>
     ${e && e.am ? `<div><h3>Zuletzt eingelesen</h3><p class="muted">${zeitpunkt(e.am)} · ${esc(ortName(e.ort))} · ${e.neu.length} ${e.neu.length === 1 ? 'neuer Eintrag' : 'neue Einträge'}</p><button type="button" class="btn voll" data-a="az-zurueck">Dieses Einlesen rückgängig machen</button></div>` : ''}
     <div style="height:calc(var(--s2) + var(--unten))"></div>`, async () => '');
+  $('#az-ab').addEventListener('blur', async () => { await azAbLesen(); fensterGeaendert = false; });
 }
 const azVorschau = P => { let i = 0; return azSchritte(P, () => 'neu-' + i++, n => 'neu:' + n, jetztIso()); };
 function azFenster() {
@@ -1976,43 +1991,51 @@ function azFenster() {
   const bereichWahl = [...bs.map(b => ['b:' + b.id, b.name]), ...neue.map(n => ['b:neu:' + n, n])], optionen = (l, w) => l.map(([v, t]) => `<option value="${esc(v)}" ${v === w ? 'selected' : ''}>${esc(t)}</option>`).join('');
   const auswahl = g => `<select data-az="${esc(g.k)}" aria-label="${esc(g.titel)}: wohin?">${optionen((g.raus
     ? [...bereichWahl, ['zahlung', 'Rechnung (Zahlungen)'], ['eigen', '+ Eigener Bereich …'], [`um:${o}-${auf}`, `Auf ${ortName(auf)}`], [`um:${o}-bar`, 'Bar abgehoben']]
-    : [['ein', 'Einnahme'], ['zurueck', 'Geld zurück'], [`um:${auf}-${o}`, `Von ${ortName(auf)}`], [`um:bar-${o}`, 'Bar eingezahlt']]).concat([['weg', 'Nicht eintragen']]), g.wahl)}</select>`;
-  const gruppe = g => `<div class="row az ${g.wahl === 'weg' ? 'done' : ''}"><div class="kv"><b class="tt">${esc(g.titel)}</b><b class="amt">${g.wahl.startsWith('um:') ? '⇄ ' : g.raus ? '' : '+ '}${eur(g.summe)}</b></div><div class="az-u"><span class="small muted">${g.zeilen.length > 1 ? `${g.zeilen.length}× · ` : ''}${spanne(g.zeilen)}${g.gebuehr && g.wahl !== 'weg' ? `<br>mit ${eur(g.gebuehr)} Gebühr` : ''}${g.zeilen.some(r => r.status === 'offen') ? '<br>erst vorgemerkt' : ''}</span>${auswahl(g)}</div></div>`;
+    : [['ein', 'Einnahme'], ['zurueck', 'Geld zurück'], [`um:${auf}-${o}`, `Von ${ortName(auf)}`], [`um:bar-${o}`, 'Bar eingezahlt']]).concat([['weg', g.zeilen.length > 1 ? 'Alle nicht zählen' : 'Nicht zählen']]), g.wahl)}</select>`;
+  const vorz = (r, um) => um ? '⇄ ' : r.w < 0 ? '' : '+ ', dazu = r => `${r.kauf !== r.datum ? `, gebucht ${tm(r.datum)}` : ''}${r.status === 'offen' ? ', vorgemerkt' : ''}${r.gebuehr ? `, mit ${eur(r.gebuehr)} Gebühr` : ''}`;
+  // Ein Häkchen vor jeder Zeile: zählt oder zählt nicht
+  const haken = (r, an, text, betrag) => `<label class="check az-z"><input type="checkbox" data-zr="${esc(r.key)}" ${an ? 'checked' : ''} aria-label="${esc(r.titel)} vom ${tm(r.kauf)}, ${eur(r.w)}: zählt"><span class="tx">${text}</span>${betrag ? `<span class="amt">${betrag}</span>` : ''}</label>`;
+  const gruppe = g => { const eine = g.zeilen.length === 1, r = g.zeilen[0]; return `<div class="row az"><div class="kv"><b class="tt">${esc(g.titel)}</b><b class="amt">${g.wahl.startsWith('um:') ? '⇄ ' : g.raus ? '' : '+ '}${eur(g.summe)}</b></div>
+    <div class="az-u">${eine ? haken(r, true, `<span class="small muted">${tm(r.kauf)}${dazu(r)}</span>`) : `<span class="small muted">${g.zeilen.length}× · ${spanne(g.zeilen)}</span>`}${auswahl(g)}</div>${eine ? '' : g.zeilen.map(r => haken(r, true, `<span class="small muted">${tm(r.kauf)}${dazu(r)}</span>`, eur(g.wahl.startsWith('um:') ? r.betrag : r.w))).join('')}</div>`; };
+  const aus = f => P.aus.filter(x => x.davor === f), ausHtml = (f, titel) => aus(f).length ? `<details class="punkt" data-f="aus-${f}" ${W.auf.has('aus-' + f) ? 'open' : ''}><summary><span class="tx"><b>${titel}</b><span class="small muted">${aus(f).length}×</span></span>${PFEIL}</summary><div class="innen">${aus(f).map(({ r }) => haken(r, false, `${esc(r.um ? umTitel(r.um) : r.titel)}<span class="small muted">${tm(r.kauf)}${dazu(r)}</span>`, vorz(r, r.um) + eur(r.um ? r.betrag : r.w))).join('')}</div></details>` : '';
   // Ausgaben nach Bereich zusammengefasst, antippen zeigt die Geschäfte
   const fach = g => g.unbekannt ? 'unbekannt' : g.wahl, faecher = new Map(), um = g => g.wahl.startsWith('um:'); P.gruppen.filter(g => g.raus && !um(g)).forEach(g => faecher.set(fach(g), [...(faecher.get(fach(g)) || []), g]));
-  const fachName = f => f === 'unbekannt' ? 'Noch zuordnen' : f === 'zahlung' ? 'Rechnungen' : f === 'weg' ? 'Nicht eintragen' : f.startsWith('b:neu:') ? f.slice(6) : bs.find(b => b.id === f.slice(2))?.name || '';
+  const fachName = f => f === 'unbekannt' ? 'Noch zuordnen' : f === 'zahlung' ? 'Rechnungen' : f.startsWith('b:neu:') ? f.slice(6) : bs.find(b => b.id === f.slice(2))?.name || '';
   const fachHtml = ([f, gs]) => `<details class="punkt" data-f="${esc(f)}" ${W.auf.has(f) ? 'open' : ''}><summary><span class="tx"><b>${esc(fachName(f))}</b><span class="small muted">${summe(gs, g => g.zeilen.length)}×</span></span><b class="amt">${eur(summe(gs, g => g.summe))}</b>${PFEIL}</summary><div class="innen">
     ${f === 'unbekannt' ? `<p class="small muted">Diese Geschäfte kenne ich nicht. Ordne sie einmal zu, dann merkt es sich die App. Sonst landen sie unter „${esc(fachName(gs[0].wahl))}“.</p>${gs.length > 2 ? `<label class="f" for="az-alle" style="margin:12px 0">Alle auf einmal<select id="az-alle">${optionen([...bereichWahl, ['eigen', '+ Eigener Bereich …']], gs[0].wahl)}</select></label>` : ''}` : ''}${gs.map(gruppe).join('')}</div></details>`;
-  const raus = [...faecher.entries()].sort((a, b) => (b[0] === 'unbekannt') - (a[0] === 'unbekannt') || (a[0] === 'weg') - (b[0] === 'weg') || summe(b[1], g => g.summe) - summe(a[1], g => g.summe)), rein = P.gruppen.filter(g => !g.raus || um(g)), zaehlt = P.gruppen.filter(g => g.raus && (g.wahl.startsWith('b:') || g.wahl === 'zahlung'));
+  const raus = [...faecher.entries()].sort((a, b) => (b[0] === 'unbekannt') - (a[0] === 'unbekannt') || summe(b[1], g => g.summe) - summe(a[1], g => g.summe)), rein = P.gruppen.filter(g => !g.raus || um(g)), zaehlt = P.gruppen.filter(g => g.raus && (g.wahl.startsWith('b:') || g.wahl === 'zahlung'));
   const ohne = [P.da ? `${P.da} schon eingelesen` : '', P.andere.length ? `${P.andere.length} schon vom anderen Konto bekannt` : '', D.storniert ? `${D.storniert} storniert` : '', D.leer ? `${D.leer} ohne Betrag` : '', D.fremd ? `${D.fremd} nicht in Euro` : '', D.andere ? `${D.andere} von einem anderen Revolut-Konto` : '', P.nurSummen ? `${P.nurSummen} aus Monaten, zu denen es nur Summen gibt` : ''].filter(Boolean);
-  const rueck = D.rueck.filter(r => W.alt || r.datum >= azAb()), luecke = e.bis && e.bis[o] && e.ende && D.von > e.bis[o] && D.start != null && r2(e.ende[o]) !== r2(D.start), oben = $('#sheet')?.scrollTop || 0;
+  const rueck = D.rueck.filter(r => !azDavor(r)), luecke = e.bis && e.bis[o] && e.ende && D.von > e.bis[o] && D.start != null && r2(e.ende[o]) !== r2(D.start), oben = $('#sheet')?.scrollTop || 0;
   oeffne(`${esc(ortName(o))} einlesen`, `
     <p class="muted">Auszug vom ${tm(D.von)} bis ${tmj(D.bis)}${D.nummer ? `, Konto …${esc(D.nummer)}` : ''}. ${D.passt ? 'Alle Summen stimmen. Erst unten wird gespeichert.' : ''}</p>
     ${!D.passt ? '<div class="banner"><p><b>Die Summen in dieser Datei gehen nicht auf.</b> Darum trage ich nichts ein. Hol die Datei bitte noch einmal frisch von der Bank.</p></div>' : ''}
     ${luecke ? `<div class="banner warn"><p>Zwischen dem letzten Auszug (bis ${tm(e.bis[o])}) und diesem fehlt etwas. Lies auch den Auszug dazwischen ein.</p></div>` : ''}
-    ${D.passt && !neu && !rest ? '<div class="banner info"><p><b>Nichts Neues.</b> Alles aus diesem Auszug steht schon in der App.</p></div>' : ''}
+    ${azAbFeld()}
+    ${D.passt && !neu && !rest ? `<div class="banner info"><p>${P.aus.length ? '<b>Hier zählt nichts.</b> Alle neuen Zeilen stehen unten unter „Zählt nicht“. Willst du eine davon doch, setz dort das Häkchen.' : '<b>Nichts Neues.</b> Alles aus diesem Auszug steht schon in der App.'}</p></div>` : ''}
     ${raus.length ? `<div><div class="card-h"><h3>Ausgaben</h3><b class="amt">${eur(summe(zaehlt, g => g.summe))}</b></div>${raus.map(fachHtml).join('')}</div>` : ''}
     ${rein.length ? `<div><h3>${rein.every(um) ? 'Umgebucht' : rein.some(um) ? 'Umgebucht und bekommen' : 'Bekommen'}</h3>${rein.map(gruppe).join('')}${rein.some(um) ? '<p class="small muted">Beim Umbuchen wechselt das Geld nur den Platz. Es zählt nicht als Einnahme oder Ausgabe.</p>' : ''}</div>` : ''}
     ${P.hand.length ? `<div><h3>Steht das schon in der App?</h3>${P.hand.map(({ r, b, zwei }, i) => `<div class="row az"><div class="kv"><b class="tt">${esc(r.um ? umTitel(r.um) : r.titel)}, ${tm(r.kauf)}</b><b class="amt">${eur(r.um ? r.betrag : r.w)}</b></div><p class="small muted">In der App: „${esc(b.titel || 'Ohne Namen')}“ vom ${tm(b.datum)}, ${eur(b.betrag)}${b.erledigt ? '' : b.art === 'einnahme' ? ', noch erwartet' : ', noch offen'}${!zwei && !r.um && r2(Math.abs(b.betrag)) !== r2(Math.abs(r.w)) ? `. Der Betrag wird auf ${eur(r.w)} geändert` : ''}</p>${seg('az-h-' + i, [['ja', b.erledigt ? 'Ist dasselbe' : 'Ja, abhaken'], ['nein', 'Sind zwei']], zwei ? 'nein' : 'ja')}</div>`).join('')}</div>` : ''}
     ${P.geaendert.length || P.storno.length ? `<div><h3>Hat sich geändert</h3>${P.geaendert.map(({ r, b }) => `<div class="kv"><span class="k">${esc(b.titel)}, ${tm(b.datum)}: jetzt ${r.status === 'da' ? 'fertig gebucht' : 'vorgemerkt'}</span><span class="amt">${eur(b.art === 'umbuchung' ? r.betrag : r.w)}</span></div>`).join('')}${P.storno.map(({ b }) => `<div class="kv"><span class="k">${esc(b.titel)}, ${tm(b.datum)}: storniert, ${b.warOffen ? 'ist wieder offen' : 'wird entfernt'}</span><span class="amt">${eur(b.betrag)}</span></div>`).join('')}</div>` : ''}
     ${rueck.length ? `<div><h3>Zurückgebucht</h3>${rueck.map(r => `<div class="kv"><span class="k">${esc(r.titel)}, ${tm(r.datum)}</span><span class="amt">${eur(r.w)}</span></div>`).join('')}<p class="small muted">Abgebucht und wieder zurückgekommen. Zählt nicht als Ausgabe, die Rechnung ist damit nicht bezahlt.</p></div>` : ''}
-    ${P.alt || W.alt ? `<label class="check"><input type="checkbox" id="az-alt" ${W.alt ? 'checked' : ''}><span>Auch ${W.alt ? 'alles' : P.alt === 1 ? 'eine ältere Zeile' : `${P.alt} ältere Zeilen`} vor dem ${tm(azAb())} eintragen</span></label>` : ''}
+    ${P.aus.length ? `<div><h3>Zählt nicht</h3>${ausHtml(false, 'Von dir abgewählt')}${ausHtml(true, `Vor dem ${tmj(azAb())}`)}<p class="small muted">Diese Zeilen kommen nicht in die App. Häkchen setzen, und sie zählen doch. Am Kontostand ändert das nichts.</p></div>` : ''}
     ${ohne.length ? `<p class="small muted">Nicht dabei: ${ohne.join(', ')}.</p>` : ''}
     <div><h3>Danach auf den Konten</h3>${N.R.jetzt == null ? '<p class="muted">Noch kein Kontostand. Mach danach einmal „Abgleichen“.</p>' : ORTE.filter(x => x === o || nach(x) !== R0[x]).map(x => `<div class="kv"><span class="k">${esc(ortName(x))}${nach(x) !== R0[x] ? ` <span class="small">(jetzt ${eurS(R0[x])})</span>` : ''}</span><b class="amt ${nach(x) < 0 ? 'danger' : ''}">${eurS(nach(x))}</b></div>`).join('')}
       ${abweichend ? `<div class="f" style="margin-top:8px">${esc(ortName(o))} steht im Auszug anders als in der App. Was stimmt?${seg('az-stand', [['datei', `Auszug: ${eurS(N.ziel)}`], ['app', `App: ${eurS(N.R[o])}`]], W.stand)}</div><p class="small muted">Vergleich es mit deiner Bank-App.${R0.E.abgleich.revolut === undefined && o === 'revolut' ? ` War das Guthaben bisher bei ${esc(ortName('konto'))} dabei, mach danach „Abgleichen“.` : ''}</p>`
       : N.ziel != null ? '<p class="small muted">Genau wie im Auszug.</p>' : N.R.jetzt != null && D.passt ? `<p class="small muted">Du hast am ${zeitpunkt(R0.E.abgleich.am)} abgeglichen, das ist neuer als der Auszug. Der Kontostand bleibt.</p>` : ''}</div>
     <div class="fuss"><p class="danger" id="f-fehler" role="alert" hidden></p><button type="submit" class="btn primary voll">${!D.passt ? 'Schließen' : neu ? `${neu} ${neu === 1 ? 'Eintrag' : 'Einträge'} übernehmen` : rest || nimmt ? 'Übernehmen' : 'Fertig'}</button></div>`, async () => {
       if (!D.passt) { AZ = null; schliesse(); return ''; }
+      if (await azAbLesen()) { azFenster(); return ''; }   // gerade noch den Tag geändert: erst die neue Vorschau zeigen
       const ok = await azSpeichern(); if (ok) { AZ = null; schliesse(); } return ok ? '' : 'Nicht gespeichert. Es ist alles wie vorher.';
     });
   const form = $('#sheet'); form.scrollTop = oben; fensterGeaendert = true;
   const neuZeigen = () => setTimeout(() => { if (AZ) azFenster(); }, 0), eigener = setze => { bereichFenster(null, id => { if (!AZ) return; if (id) setze('b:' + id); azFenster(); }); zurueckZu = azFenster; };
+  $('#az-ab').addEventListener('blur', async () => { if (await azAbLesen() && AZ) azFenster(); });
   form.addEventListener('toggle', ev => { const f = ev.target.dataset && ev.target.dataset.f; if (f) W.auf[ev.target.open ? 'add' : 'delete'](f); }, true);
   form.addEventListener('change', ev => {
     const el = ev.target;
-    if (el.id === 'az-alt') { W.alt = el.checked; neuZeigen(); }
+    if (el.dataset.zr) { W.z.set(el.dataset.zr, el.checked); neuZeigen(); }
     else if (el.id === 'az-alle') { if (el.value === 'eigen') return eigener(w => { W.alle = w; }); W.alle = el.value; neuZeigen(); }
-    else if (el.dataset.az) { const k = el.dataset.az; if (el.value === 'eigen') return eigener(w => { W.g[k] = w; }); W.g[k] = el.value; neuZeigen(); }
+    else if (el.dataset.az) { const k = el.dataset.az; if (el.value === 'eigen') return eigener(w => { W.g[k] = w; }); if (el.value === 'weg') P.gruppen.find(g => g.k === k).zeilen.forEach(r => W.z.set(r.key, false)); else W.g[k] = el.value; neuZeigen(); }
   });
   form.addEventListener('seg', ev => {
     if (ev.target.id === 'az-stand') { W.stand = ev.detail; neuZeigen(); }
@@ -2023,15 +2046,15 @@ async function azSpeichern() {
   const { D, W } = AZ, o = D.ort, P = azPlan(), am = jetztIso(), neu = [], frisch = new Map(), bereichId = n => { if (!frisch.has(n)) frisch.set(n, S.db.collection('bereiche').doc().id); return frisch.get(n); };
   const schritte = azSchritte(P, () => { const id = S.db.collection('buchungen').doc().id; neu.push(id); return id; }, bereichId, am), N = azDanach(schritte, P), diff = N.ziel != null && W.stand === 'datei' ? r2(N.ziel - N.R[o]) : 0;
   const alt = schritte.filter(([id]) => !neu.includes(id)).map(([id, d]) => ({ id, weg: !d, d: stripMeta(S.buchungen.find(b => b.id === id)) })), e = S.einlesen || {};
-  const davor = S.einlesen ? { ab: e.ab || null, weg: e.weg || [], regeln: e.regeln || {}, bis: e.bis || {}, ende: e.ende || {}, storniert: e.storniert || [] } : null, hier = new Set(P.gruppen.flatMap(g => g.zeilen.flatMap(r => [r.key, r.spur])));
+  const davor = S.einlesen ? { ab: e.ab || null, weg: e.weg || [], regeln: e.regeln || {}, bis: e.bis || {}, ende: e.ende || {}, storniert: e.storniert || [] } : null, hier = new Set([...P.gruppen.flatMap(g => g.zeilen), ...P.aus.filter(x => !x.davor).map(x => x.r)].flatMap(r => [r.key, r.spur]));
   // Gemerkt wird nur, was in der Vorschau selbst umgestellt wurde. Ein einzelner Eintrag, der später geändert wird, ändert die Regel nicht.
-  const regeln = { ...(e.regeln || {}) }; P.gruppen.forEach(g => { const w = W.g[g.k] || (g.unbekannt && W.alle ? g.wahl : null); if (w && w !== 'weg') regeln[g.k.replace(/\|weg$/, '')] = w.startsWith('b:neu:') ? 'b:' + bereichId(w.slice(6)) : w; });
+  const regeln = { ...(e.regeln || {}) }; P.gruppen.forEach(g => { const w = W.g[g.k] || (g.unbekannt && W.alle ? g.wahl : null); if (w) regeln[g.k] = w.startsWith('b:neu:') ? 'b:' + bereichId(w.slice(6)) : w; });
   return schreiben(async () => {
     const pos = Math.max(0, ...bereiche().map(x => x.pos || 0)); let i = 1;
     for (const [n, id] of frisch) await S.db.doc('bereiche/' + id).set({ name: n, budget: 0, pos: pos + i++, geloescht: false, geaendert: am });
     for (const [id, d] of schritte) await (d ? S.db.doc('buchungen/' + id).set(d) : S.db.doc('buchungen/' + id).delete());
     const snap = await einstRef().get(), E = snap.exists ? snap.data() : {}, spaeter = !(e.bis && e.bis[o] > D.bis);
-    const doc = { am, ort: o, ab: W.alt && D.von < azAb() ? D.von : azAb(), weg: [...(e.weg || []).filter(k => !hier.has(k)), ...P.gruppen.filter(g => g.wahl === 'weg').flatMap(g => g.zeilen.flatMap(r => r.spur ? [r.key, r.spur] : [r.key]))], regeln, storniert: [...new Set([...(e.storniert || []), ...D.zeilen.filter(r => r.status === 'weg').map(r => r.basis), ...P.storno.map(({ b }) => b.beleg[o].split('|').slice(0, -2).join('|'))])].slice(-400), bis: { ...(e.bis || {}), ...(spaeter ? { [o]: D.bis } : {}) }, ende: { ...(e.ende || {}), ...(spaeter && D.stand != null ? { [o]: o === 'konto' ? D.stand : r2(D.stand - summe(D.zeilen.filter(r => r.status === 'offen'), r => r.w)) } : {}) }, neu, alt, bereiche: [...frisch.values()], davor };
+    const doc = { am, ort: o, ab: azAb(), weg: [...(e.weg || []).filter(k => !hier.has(k)), ...P.aus.filter(x => !x.davor).flatMap(({ r }) => r.spur ? [r.key, r.spur] : [r.key])], regeln, storniert: [...new Set([...(e.storniert || []), ...D.zeilen.filter(r => r.status === 'weg').map(r => r.basis), ...P.storno.map(({ b }) => b.beleg[o].split('|').slice(0, -2).join('|'))])].slice(-400), bis: { ...(e.bis || {}), ...(spaeter ? { [o]: D.bis } : {}) }, ende: { ...(e.ende || {}), ...(spaeter && D.stand != null ? { [o]: o === 'konto' ? D.stand : r2(D.stand - summe(D.zeilen.filter(r => r.status === 'offen'), r => r.w)) } : {}) }, neu, alt, bereiche: [...frisch.values()], davor };
     if (diff) { Object.assign(doc, { diff, abgleichAm: E.abgleich.am, fehlte: E.abgleich[o] === undefined }); await einstRef().set({ ...E, abgleich: { ...E.abgleich, [o]: r2((Number(E.abgleich[o]) || 0) + diff) }, geaendert: am }); }
     await S.db.doc('haushalt/einlesen').set(doc);
   }, neu.length ? `${neu.length} ${neu.length === 1 ? 'Eintrag' : 'Einträge'} eingelesen` : 'Übernommen', 'einlesen');
@@ -2415,6 +2438,7 @@ document.addEventListener('change', async ev => {
   }
   if (el.id === 'az-datei') {
     const f = el.files && el.files[0]; if (!f) return;
+    await azAbLesen();
     try { await azLaden(f); } catch (err) { return azStart(typeof err === 'string' ? `„${f.name}“: ${err}` : 'Die Datei konnte nicht gelesen werden. Es wurde nichts eingetragen.'); }
     return azFenster();
   }
