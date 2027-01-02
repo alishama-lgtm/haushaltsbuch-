@@ -1799,13 +1799,14 @@ function azSchritte(P, neueId, bereichId, am) {
   const o = AZ.D.ort, out = [], bereichAus = w => w.startsWith('b:neu:') ? bereichId(w.slice(6)) : w.slice(2), kauf = r => r.kauf !== r.datum ? { kauf: r.kauf } : {}, merk = (r, um) => r.status === 'offen' ? { vorgemerkt: um ? r.betrag : r.w } : {};   // bei Umbuchungen ohne Gebühr, die ist ein eigener Eintrag
   const neuAus = r => { const zv = zyklusFuer(r.datum); return { datum: r.datum, ...kauf(r), von: vonWahl(), erledigt: true, erledigtAm: r.am, beleg: { [o]: r.key }, ...merk(r), keinSparen: true, erstellt: am, geaendert: am, ...(zv ? { zyklusVon: zv } : {}) }; };
   const gebuehr = r => { if (!(r.gebuehr > 0)) return; const { vorgemerkt, ...x } = neuAus(r); out.push([neueId(), { ...x, beleg: { [o]: r.key + '|g' }, art: 'ausgabe', quelle: o, titel: `Gebühr ${ortName(o)}`, betrag: r.gebuehr, bereich: bereichAus(gruppeFuer({ such: 'gebühr' }) || 'b:sonstiges') }]); };
+  const aufTag = (d, r) => { const zv = zyklusFuer(r.datum); Object.assign(d, { datum: r.datum, ...kauf(r) }); delete d.zyklusVon; if (zv) d.zyklusVon = zv; return d; };   // neuer Buchungstag, und der Zyklus, zu dem er gehört
   const gebuehrZu = b => S.buchungen.find(x => x.beleg && x.beleg[o] === b.beleg[o] + '|g');
   P.geaendert.forEach(({ r, b }) => {
     const { vorgemerkt, warOffen, ...rest } = stripMeta(b), unberuehrt = r2(Math.abs(b.betrag)) === Math.abs(r2(vorgemerkt));   // von Hand geänderte Beträge und Tage bleiben
-    out.push([b.id, { ...rest, ...(b.datum === r.kauf ? { datum: r.datum, ...kauf(r) } : {}), beleg: { ...b.beleg, [o]: r.key }, ...(unberuehrt ? { betrag: (b.erstattung ? -1 : 1) * Math.abs(b.art === 'umbuchung' ? r.betrag : r.w) } : {}), ...merk(r, b.art === 'umbuchung'), ...(warOffen && r.status === 'offen' ? { warOffen } : {}), geaendert: am }]);
+    out.push([b.id, { ...(b.datum === r.kauf ? aufTag({ ...rest }, r) : rest), beleg: { ...b.beleg, [o]: r.key }, ...(unberuehrt ? { betrag: (b.erstattung ? -1 : 1) * Math.abs(b.art === 'umbuchung' ? r.betrag : r.w) } : {}), ...merk(r, b.art === 'umbuchung'), ...(warOffen && r.status === 'offen' ? { warOffen } : {}), geaendert: am }]);
     const g = gebuehrZu(b); if (b.art !== 'umbuchung') return;
     if (!g) return gebuehr(r);
-    out.push([g.id, r.gebuehr > 0 ? { ...stripMeta(g), ...(b.datum === r.kauf ? { datum: r.datum, ...kauf(r) } : {}), beleg: { ...g.beleg, [o]: r.key + '|g' }, betrag: r.gebuehr, geaendert: am } : null]);
+    out.push([g.id, r.gebuehr > 0 ? { ...(b.datum === r.kauf ? aufTag(stripMeta(g), r) : stripMeta(g)), beleg: { ...g.beleg, [o]: r.key + '|g' }, betrag: r.gebuehr, geaendert: am } : null]);
   });
   P.storno.forEach(({ b }) => { out.push([b.id, b.warOffen ? { ...b.warOffen, geaendert: am } : null]); const g = gebuehrZu(b); if (g) out.push([g.id, null]); });   // war es eine geplante Rechnung, ist sie wieder offen
   // Die zweite Seite einer Umbuchung: ab wann zählt sie auf diesem Konto?
@@ -1815,9 +1816,7 @@ function azSchritte(P, neueId, bereichId, am) {
     const { bereich, quelle, ...rest } = stripMeta(b), d = { ...rest, beleg: { ...(b.beleg || {}), [o]: r.key }, ...merk(r, !!r.um), ...(r.status === 'offen' && !b.erledigt ? { warOffen: stripMeta(b) } : {}), erledigt: true, erledigtAm: b.erledigt ? b.erledigtAm || null : r.am, betrag: Math.abs(r.um ? r.betrag : r.w), geaendert: am };
     if (r.um) Object.assign(d, { art: 'umbuchung', richtung: r.um, titel: umTitel(r.um) }); else { d.quelle = o; if (bereich) d.bereich = bereich; if (b.vomVormonat) d.vomVormonat = false; }
     // War es noch offen, zählt ab jetzt der Buchungstag statt des geplanten. Fixkosten bleiben dabei in ihrem Zyklus, sonst würde dort dieselbe Rechnung nochmal angelegt.
-    if (!b.erledigt && (!b.fixId || (b.zyklusVon || zyklusVonTag(b.datum)) === zyklusVonTag(r.datum))) {
-      const zv = zyklusFuer(r.datum); Object.assign(d, { datum: r.datum, ...kauf(r) }); delete d.zyklusVon; if (zv) d.zyklusVon = zv;
-    }
+    if (!b.erledigt && (!b.fixId || (b.zyklusVon || zyklusVonTag(b.datum)) === zyklusVonTag(r.datum))) aufTag(d, r);
     out.push([b.id, d]); if (r.um) gebuehr(r);
   });
   P.gruppen.filter(g => g.wahl !== 'weg').flatMap(g => g.zeilen.map(r => [g, r])).sort((a, b) => b[1].datum.localeCompare(a[1].datum) || b[1].am.localeCompare(a[1].am)).forEach(([g, r]) => {
@@ -1838,7 +1837,7 @@ function azDanach(schritte, P) {
   let R; try { S.buchungen = [...karte.values()]; R = rechnen(); } finally { S.buchungen = alle; }
   const auf = b => b.art === 'umbuchung' ? umWeg(b.richtung).reduce((s, x, i) => x === o ? s + (i ? 1 : -1) * b.betrag : s, 0) : ort(b.quelle) === o ? wirkung(b) : 0, drin = new Set(D.zeilen.map(r => r.key));
   // Was der Auszug nicht kennt: alles danach, Vormerkungen von früher, und Umbuchungen, die bisher nur die andere Bank gebucht hat
-  const fehlt = b => { if (!b.erledigt) return false; const k = b.beleg && b.beleg[o]; if (k && drin.has(k.replace(/\|g$/, ''))) return false; return b.vorgemerkt != null || b.datum > D.bis || (b.datum === D.bis && (!!k || String(b.erledigtAm || '') > D.standAm)) || (!k && !!b.beleg && b.art === 'umbuchung' && b.datum >= D.von); };
+  const fehlt = b => { if (!b.erledigt) return false; const k = b.beleg && b.beleg[o]; if (k && drin.has(k.replace(/\|g$/, ''))) return false; const zu = k && k.endsWith('|g') && [...karte.values()].find(x => x.beleg && x.beleg[o] === k.slice(0, -2)); if (zu) return fehlt(zu); return b.vorgemerkt != null || b.datum > D.bis || (b.datum === D.bis && (!!k || String(b.erledigtAm || '') > D.standAm)) || (!k && !!b.beleg && b.art === 'umbuchung' && b.datum >= D.von); };
   // Im Auszug erst vorgemerkt, in der App schon gebucht: der Auszug kennt den alten Betrag, es fehlt nur der Unterschied
   const gebucht = new Map(P.schon.filter(x => x.b).map(({ r, b }) => [b.beleg[o], r])), eigene = b => gebucht.get(String((b.beleg && b.beleg[o]) || '').replace(/\|g$/, '')), liste = [...karte.values()];
   const spaeter = r2(summe(liste.filter(b => !eigene(b) && fehlt(b)), auf) + summe(liste.filter(eigene), auf) - summe(P.schon, x => x.r.w)), a = R.E.abgleich;
