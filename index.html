@@ -1771,13 +1771,15 @@ function azPlan() {
   paare.forEach(({ r, b }) => { if (!hand.has(r) && !vergeben.has(b.id)) { hand.set(r, b); vergeben.add(b.id); } });
   // Frühere Monate, zu denen es nur Summen gibt, bleiben unberührt: einzelne Einträge würden sie verdecken
   const summen = S.zyklen.filter(z => z.einnahmen != null || z.rechnungen != null || z.alltag != null).filter(z => !S.buchungen.some(b => b.datum >= z.von && b.datum <= z.bis)), karte = new Map(), weg = new Set(e.weg || []), info = titelInfo('ausgabe');
+  // Ausgelassen bleibt ausgelassen, auch wenn sich der Betrag einer Vormerkung beim Buchen ändert
+  const wegBasis = new Set([...weg].filter(k => !lebt.has(k)).map(k => k.split('|').slice(0, -2).join('|'))), ausgelassen = r => weg.has(r.key) || (!!r.basis && wegBasis.has(r.basis));
   for (const r of rest) {
     const b = hand.get(r);
     if (b && b.beleg) { P.andere.push({ r, b }); continue; }   // kennt die App schon aus dem anderen Auszug
     if (r.datum < ab) { P.alt++; continue; }
     if (summen.some(z => r.datum >= z.von && r.datum <= z.bis)) { P.nurSummen++; continue; }
     if (b) { P.hand.push({ r, b, zwei: W.zwei.has(r.key) }); if (!W.zwei.has(r.key)) continue; }
-    const k = (r.um || `${r.w < 0 ? 'aus' : r.zurueck || r.storno ? 'zurueck' : 'ein'}|${titelSchluessel(r.titel) || r.titel}`) + (weg.has(r.key) ? '|weg' : ''), g = karte.get(k) || { k, titel: r.um ? umTitel(r.um) : r.titel, zeilen: [], raus: r.w < 0 };
+    const k = (r.um || `${r.w < 0 ? 'aus' : r.zurueck || r.storno ? 'zurueck' : 'ein'}|${titelSchluessel(r.titel) || r.titel}`) + (ausgelassen(r) ? '|weg' : ''), g = karte.get(k) || { k, titel: r.um ? umTitel(r.um) : r.titel, zeilen: [], raus: r.w < 0 };
     g.zeilen.push(r); karte.set(k, g);
   }
   const bs = bereiche(), sonst = bs.some(b => b.id === 'sonstiges') ? 'b:sonstiges' : 'b:' + bs[bs.length - 1].id;
@@ -1785,7 +1787,7 @@ function azPlan() {
     const r = g.zeilen[0], tk = titelSchluessel(r.titel), eigen = bereichMitNamen(tk), x = info.get(tk);
     const gelernt = (e.regeln || {})[g.k], vonHand = x && x.n && x.bereich !== 'lebensmittel' && x.bereich !== 'sonstiges' ? 'b:' + x.bereich : null;
     g.bereich = eigen ? 'b:' + eigen.id : gruppeFuer(r) || vonHand;
-    const std = [W.g[g.k], weg.has(r.key) || r.tausch ? 'weg' : null, gelernt, r.um ? 'um:' + r.um : null, r.zurueck || r.storno ? 'zurueck' : null, g.raus ? null : 'ein', eigen ? g.bereich : null, r.rechnung ? 'zahlung' : null, g.bereich];
+    const std = [W.g[g.k], ausgelassen(r) || r.tausch ? 'weg' : null, gelernt, r.um ? 'um:' + r.um : null, r.zurueck || r.storno ? 'zurueck' : null, g.raus ? null : 'ein', eigen ? g.bereich : null, r.rechnung ? 'zahlung' : null, g.bereich];
     g.wahl = std.find(wahlGueltig) || ''; g.unbekannt = !g.wahl; if (!g.wahl) g.wahl = wahlGueltig(W.alle) ? W.alle : sonst;
     g.summe = summe(g.zeilen, y => Math.abs(g.wahl.startsWith('um:') ? y.betrag : y.w)); g.gebuehr = summe(g.zeilen, y => y.gebuehr);
   });
