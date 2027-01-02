@@ -1645,12 +1645,12 @@ async function pdfSeiten(bytes) {
     let a = t.indexOf('stream', objekte.get(n)) + 6; a += t[a] === '\r' ? 2 : 1;
     return roh(new Uint8Array(await new Response(new Blob([bytes.subarray(a, a + lang)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()));
   };
-  // Zeichentabelle einer Schrift: welche zwei Byte stehen für welchen Buchstaben. Ohne Tabelle gilt die übliche Windows-Schrift.
+  // Zeichentabelle einer Schrift: welche Bytes stehen für welchen Buchstaben. Ohne Tabelle gilt die übliche Windows-Schrift.
   const tabellen = new Map(), tabelle = async n => {
     if (tabellen.has(n)) return tabellen.get(n);
     const u = /\/ToUnicode (\d+) 0 R/.exec(kopf(n)), zu = h => String.fromCharCode(...(h.match(/.{4}/g) || []).map(x => parseInt(x, 16))); let k = null;
     if (u) {
-      k = new Map(); const c = await strom(u[1]);
+      k = new Map(); const c = await strom(u[1]); k.breite = ((/<(\w+)>/.exec((/begincodespacerange([\s\S]*?)endcodespacerange/.exec(c) || /beginbf(?:char|range)([\s\S]*)/.exec(c) || [])[1] || '') || [])[1] || '0000').length / 2;   // ein oder zwei Byte pro Buchstabe
       for (const [, teil] of c.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of teil.matchAll(/<(\w+)>\s*<(\w+)>/g)) k.set(parseInt(m[1], 16), zu(m[2]));
       for (const [, teil] of c.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const m of teil.matchAll(/<(\w+)>\s*<(\w+)>\s*(?:<(\w+)>|\[([^\]]*)\])/g)) {
         const a = parseInt(m[1], 16), b = Math.min(parseInt(m[2], 16), a + 65535), liste = m[4] !== undefined ? [...m[4].matchAll(/<(\w+)>/g)].map(x => zu(x[1])) : null;
@@ -1670,7 +1670,7 @@ async function pdfSeiten(bytes) {
       if (m[1] !== undefined) { schrift = schriften[m[1]] || null; g = Number(m[2]); continue; }
       if (m[3] !== undefined) { x = Number(m[3]); y = Number(m[4]); continue; }
       const z = m[5].replace(/\\([0-7]{1,3}|\r\n|[\s\S])/g, (_, c) => /^[0-7]/.test(c) ? String.fromCharCode(parseInt(c, 8) & 255) : ({ n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', '\n': '', '\r': '', '\r\n': '' })[c] ?? c);
-      let s = ''; if (schrift) for (let i = 0; i + 1 < z.length; i += 2) s += schrift.get(z.charCodeAt(i) * 256 + z.charCodeAt(i + 1)) ?? ''; else s = windows.decode(Uint8Array.from(z, c => c.charCodeAt(0)));
+      let s = ''; if (schrift && schrift.breite === 1) for (const c of z) s += schrift.get(c.charCodeAt(0)) ?? windows.decode(Uint8Array.of(c.charCodeAt(0))); else if (schrift) for (let i = 0; i + 1 < z.length; i += 2) s += schrift.get(z.charCodeAt(i) * 256 + z.charCodeAt(i + 1)) ?? ''; else s = windows.decode(Uint8Array.from(z, c => c.charCodeAt(0)));
       s = s.replace(/\s+$/, ''); if (s) stuecke.push({ x, y, s, g });
     }
     seiten.push(stuecke);
@@ -1722,9 +1722,9 @@ function revolutPdfLesen(seiten) {
 /* Woran man eine gebuchte Revolut-Zahlung in beiden Formaten erkennt: Buchungstag, Betrag mit Gebühr und der Kontostand danach */
 const revSpur = (datum, w, stand, nr) => { const k = `${datum}|${w.toFixed(2)}|${stand.toFixed(2)}`; nr['#' + k] = (nr['#' + k] || 0) + 1; return `${k}|${nr['#' + k]}`; };
 function revArt(r, text, art, erstattung) {
-  const { betrag } = r, name = /^(Bargeld|Geldautomat|ATM|Cash)/i; r.karte = r.karte || /karte|card/i.test(art);
+  const { betrag } = r, name = !art && /^(bargeld|geldautomat)/i.test(text); r.karte = r.karte || /karte|card/i.test(art);
   if (betrag > 0 && (erstattung || /karte|card|erstatt|refund/i.test(art) || /^(rückerstattung|refund)/i.test(text)) && !/apple pay|google pay/i.test(text)) r.zurueck = true;
-  else if (betrag < 0 && (/atm|automat|abheb|bargeld|cash/i.test(art) || name.test(text))) r.um = 'revolut-bar';
+  else if (betrag < 0 && (/atm|automat|abheb|bargeld|cash/i.test(art) || name)) r.um = 'revolut-bar';
   else if (betrag > 0 && (/einzahlung|top.?up|auflad/i.test(art) || !art) && (/apple pay|google pay|\*\s?\d{4}\b/i.test(text) || (/einzahlung|top.?up|auflad/i.test(art + text) && eigenerName(text)))) r.um = 'konto-revolut';
   else if (/umtausch|exchange/i.test(art) || (!art && /^(umtausch|umgetauscht|exchanged)/i.test(text))) r.tausch = true;
   return r;
