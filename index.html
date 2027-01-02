@@ -1757,10 +1757,15 @@ function azPlan() {
   const fest = new Map(S.buchungen.filter(b => b.beleg && b.beleg[o]).map(b => [b.beleg[o], b])), vorgemerkt = S.buchungen.filter(b => b.vorgemerkt != null && b.beleg && b.beleg[o]), fertig = new Set(), rest = [], lebt = new Set(D.zeilen.filter(r => r.status !== 'weg').map(r => r.key));
   for (const r of D.zeilen.filter(r => r.status !== 'weg')) {
     const b = fest.get(r.key) || (r.basis && vorgemerkt.find(x => !fertig.has(x.id) && !lebt.has(x.beleg[o]) && x.beleg[o].startsWith(r.basis + '|')));
+    // Ältere Datei nach der neueren eingelesen: hier noch vorgemerkt, in der App längst mit dem endgültigen Betrag gebucht
+    const schon = !b && r.status === 'offen' && S.buchungen.find(x => x.beleg && x.beleg[o] && !fertig.has(x.id) && !lebt.has(x.beleg[o]) && x.beleg[o].startsWith(r.basis + '|') && !x.beleg[o].endsWith('|g'));
+    if (schon) { fertig.add(schon.id); P.da++; continue; }
     if (!b) { rest.push(r); continue; }
     fertig.add(b.id); if (b.vorgemerkt != null && (r.status === 'da' || b.beleg[o] !== r.key)) P.geaendert.push({ r, b }); else P.da++;
   }
   for (const r of D.zeilen.filter(r => r.status === 'weg')) { const b = vorgemerkt.find(x => !fertig.has(x.id) && x.beleg[o].startsWith(r.basis + '|')); if (b) { fertig.add(b.id); P.storno.push({ r, b }); } }
+  // Vorgemerkt, und jetzt weder gebucht noch storniert im Auszug, obwohl der Tag mitten darin liegt: Revolut hat es fallen lassen
+  vorgemerkt.filter(b => !fertig.has(b.id) && (b.kauf || b.datum) > D.von && (b.kauf || b.datum) < D.bis).forEach(b => P.storno.push({ b }));
   const paare = rest.flatMap(r => S.buchungen.map(b => ({ r, b, d: azPasst(b, r, o) })).filter(x => x.d != null)).sort((a, b) => a.d - b.d), vergeben = new Set(), hand = new Map();
   paare.forEach(({ r, b }) => { if (!hand.has(r) && !vergeben.has(b.id)) { hand.set(r, b); vergeben.add(b.id); } });
   // Frühere Monate, zu denen es nur Summen gibt, bleiben unberührt: einzelne Einträge würden sie verdecken
@@ -1771,7 +1776,7 @@ function azPlan() {
     if (r.datum < ab) { P.alt++; continue; }
     if (summen.some(z => r.datum >= z.von && r.datum <= z.bis)) { P.nurSummen++; continue; }
     if (b) { P.hand.push({ r, b, zwei: W.zwei.has(r.key) }); if (!W.zwei.has(r.key)) continue; }
-    const k = r.um || `${r.w < 0 ? 'aus' : r.zurueck || r.storno ? 'zurueck' : 'ein'}|${titelSchluessel(r.titel) || r.titel}`, g = karte.get(k) || { k, titel: r.um ? umTitel(r.um) : r.titel, zeilen: [], raus: r.w < 0 };
+    const k = (r.um || `${r.w < 0 ? 'aus' : r.zurueck || r.storno ? 'zurueck' : 'ein'}|${titelSchluessel(r.titel) || r.titel}`) + (weg.has(r.key) ? '|weg' : ''), g = karte.get(k) || { k, titel: r.um ? umTitel(r.um) : r.titel, zeilen: [], raus: r.w < 0 };
     g.zeilen.push(r); karte.set(k, g);
   }
   const bs = bereiche(), sonst = bs.some(b => b.id === 'sonstiges') ? 'b:sonstiges' : 'b:' + bs[bs.length - 1].id;
@@ -1779,7 +1784,7 @@ function azPlan() {
     const r = g.zeilen[0], tk = titelSchluessel(r.titel), eigen = bereichMitNamen(tk), x = info.get(tk);
     const gelernt = (e.regeln || {})[g.k], vonHand = x && x.n && x.bereich !== 'lebensmittel' && x.bereich !== 'sonstiges' ? 'b:' + x.bereich : null;
     g.bereich = eigen ? 'b:' + eigen.id : gruppeFuer(r) || vonHand;
-    const std = [W.g[g.k], g.zeilen.every(y => weg.has(y.key)) || r.tausch ? 'weg' : null, gelernt, r.um ? 'um:' + r.um : null, r.zurueck || r.storno ? 'zurueck' : null, g.raus ? null : 'ein', eigen ? g.bereich : null, r.rechnung ? 'zahlung' : null, g.bereich];
+    const std = [W.g[g.k], weg.has(r.key) || r.tausch ? 'weg' : null, gelernt, r.um ? 'um:' + r.um : null, r.zurueck || r.storno ? 'zurueck' : null, g.raus ? null : 'ein', eigen ? g.bereich : null, r.rechnung ? 'zahlung' : null, g.bereich];
     g.wahl = std.find(wahlGueltig) || ''; g.unbekannt = !g.wahl; if (!g.wahl) g.wahl = wahlGueltig(W.alle) ? W.alle : sonst;
     g.summe = summe(g.zeilen, y => Math.abs(g.wahl.startsWith('um:') ? y.betrag : y.w)); g.gebuehr = summe(g.zeilen, y => y.gebuehr);
   });
@@ -1791,11 +1796,15 @@ function azSchritte(P, neueId, bereichId, am) {
   const o = AZ.D.ort, out = [], bereichAus = w => w.startsWith('b:neu:') ? bereichId(w.slice(6)) : w.slice(2), kauf = r => r.kauf !== r.datum ? { kauf: r.kauf } : {}, merk = r => r.status === 'offen' ? { vorgemerkt: r.w } : {};
   const neuAus = r => { const zv = zyklusFuer(r.datum); return { datum: r.datum, ...kauf(r), von: vonWahl(), erledigt: true, erledigtAm: r.am, beleg: { [o]: r.key }, ...merk(r), keinSparen: true, erstellt: am, geaendert: am, ...(zv ? { zyklusVon: zv } : {}) }; };
   const gebuehr = r => { if (!(r.gebuehr > 0)) return; const { vorgemerkt, ...x } = neuAus(r); out.push([neueId(), { ...x, beleg: { [o]: r.key + '|g' }, art: 'ausgabe', quelle: o, titel: `Gebühr ${ortName(o)}`, betrag: r.gebuehr, bereich: bereichAus(gruppeFuer({ such: 'gebühr' }) || 'b:sonstiges') }]); };
+  const gebuehrZu = b => S.buchungen.find(x => x.beleg && x.beleg[o] === b.beleg[o] + '|g');
   P.geaendert.forEach(({ r, b }) => {
     const { vorgemerkt, warOffen, ...rest } = stripMeta(b), unberuehrt = r2(Math.abs(b.betrag)) === Math.abs(r2(vorgemerkt));   // von Hand geänderte Beträge und Tage bleiben
     out.push([b.id, { ...rest, ...(b.datum === r.kauf ? { datum: r.datum, ...kauf(r) } : {}), beleg: { ...b.beleg, [o]: r.key }, ...(unberuehrt ? { betrag: (b.erstattung ? -1 : 1) * Math.abs(b.art === 'umbuchung' ? r.betrag : r.w) } : {}), ...merk(r), ...(warOffen && r.status === 'offen' ? { warOffen } : {}), geaendert: am }]);
+    const g = gebuehrZu(b); if (b.art !== 'umbuchung') return;
+    if (!g) return gebuehr(r);
+    out.push([g.id, r.gebuehr > 0 ? { ...stripMeta(g), ...(b.datum === r.kauf ? { datum: r.datum, ...kauf(r) } : {}), beleg: { ...g.beleg, [o]: r.key + '|g' }, betrag: r.gebuehr, geaendert: am } : null]);
   });
-  P.storno.forEach(({ b }) => out.push([b.id, b.warOffen ? { ...b.warOffen, geaendert: am } : null]));   // war es eine geplante Rechnung, ist sie wieder offen
+  P.storno.forEach(({ b }) => { out.push([b.id, b.warOffen ? { ...b.warOffen, geaendert: am } : null]); const g = gebuehrZu(b); if (g) out.push([g.id, null]); });   // war es eine geplante Rechnung, ist sie wieder offen
   // Die zweite Seite einer Umbuchung: ab wann zählt sie auf diesem Konto?
   P.andere.forEach(({ r, b }) => out.push([b.id, { ...stripMeta(b), beleg: { ...b.beleg, [o]: r.key }, zeit: { ...(b.zeit || {}), [o]: r.am }, geaendert: am }]));
   P.andere.filter(({ r }) => AZ.W.alt || r.datum >= azAb()).forEach(({ r }) => gebuehr(r));
@@ -1909,7 +1918,7 @@ async function azSpeichern() {
   const alt = schritte.filter(([id]) => !neu.includes(id)).map(([id, d]) => ({ id, weg: !d, d: stripMeta(S.buchungen.find(b => b.id === id)) })), e = S.einlesen || {};
   const davor = S.einlesen ? { ab: e.ab || null, weg: e.weg || [], regeln: e.regeln || {}, bis: e.bis || {}, ende: e.ende || {} } : null, hier = new Set(P.gruppen.flatMap(g => g.zeilen.map(r => r.key)));
   // Gemerkt wird nur, was in der Vorschau selbst umgestellt wurde. Ein einzelner Eintrag, der später geändert wird, ändert die Regel nicht.
-  const regeln = { ...(e.regeln || {}) }; P.gruppen.forEach(g => { const w = W.g[g.k] || (g.unbekannt && W.alle ? g.wahl : null); if (w && w !== 'weg') regeln[g.k] = w.startsWith('b:neu:') ? 'b:' + bereichId(w.slice(6)) : w; });
+  const regeln = { ...(e.regeln || {}) }; P.gruppen.forEach(g => { const w = W.g[g.k] || (g.unbekannt && W.alle ? g.wahl : null); if (w && w !== 'weg') regeln[g.k.replace(/\|weg$/, '')] = w.startsWith('b:neu:') ? 'b:' + bereichId(w.slice(6)) : w; });
   return schreiben(async () => {
     const pos = Math.max(0, ...bereiche().map(x => x.pos || 0)); let i = 1;
     for (const [n, id] of frisch) await S.db.doc('bereiche/' + id).set({ name: n, budget: 0, pos: pos + i++, geloescht: false, geaendert: am });
