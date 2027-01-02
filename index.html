@@ -1754,12 +1754,13 @@ const wahlGueltig = w => !!w && (!w.startsWith('b:') || w.startsWith('b:neu:') |
 /* Jede Zeile bekommt genau einen Platz: schon da, geändert, storniert, schon eingetragen, zu alt oder neu */
 function azPlan() {
   const { D, W } = AZ, o = D.ort, P = { da: 0, schon: [], alt: 0, nurSummen: 0, geaendert: [], storno: [], andere: [], hand: [], gruppen: [] }, ab = W.alt ? '' : azAb(), e = S.einlesen || {};
-  const fest = new Map(S.buchungen.filter(b => b.beleg && b.beleg[o]).map(b => [b.beleg[o], b])), vorgemerkt = S.buchungen.filter(b => b.vorgemerkt != null && b.beleg && b.beleg[o]), fertig = new Set(), rest = [], lebt = new Set(D.zeilen.filter(r => r.status !== 'weg').map(r => r.key));
+  const fest = new Map(S.buchungen.filter(b => b.beleg && b.beleg[o]).map(b => [b.beleg[o], b])), vorgemerkt = S.buchungen.filter(b => b.vorgemerkt != null && b.beleg && b.beleg[o]), fertig = new Set(), rest = [], tot = new Set([...(e.storniert || []), ...D.zeilen.filter(r => r.status === 'weg').map(r => r.basis)]), lebt = new Set(D.zeilen.filter(r => r.status !== 'weg').map(r => r.key));
   for (const r of D.zeilen.filter(r => r.status !== 'weg')) {
     const b = fest.get(r.key) || (r.basis && vorgemerkt.find(x => !fertig.has(x.id) && !lebt.has(x.beleg[o]) && x.beleg[o].startsWith(r.basis + '|')));
     // Ältere Datei nach der neueren eingelesen: hier noch vorgemerkt, in der App längst mit dem endgültigen Betrag gebucht
     const schon = !b && r.status === 'offen' && S.buchungen.find(x => x.beleg && x.beleg[o] && !fertig.has(x.id) && !lebt.has(x.beleg[o]) && x.beleg[o].startsWith(r.basis + '|') && !x.beleg[o].endsWith('|g'));
     if (schon) { fertig.add(schon.id); P.da++; P.schon.push({ r, b: schon }); continue; }
+    if (!b && r.status === 'offen' && tot.has(r.basis)) { P.da++; P.schon.push({ r, b: null }); continue; }   // inzwischen storniert
     if (!b) { rest.push(r); continue; }
     fertig.add(b.id); if (b.vorgemerkt != null && (r.status === 'da' || b.beleg[o] !== r.key)) P.geaendert.push({ r, b }); else { P.da++; if (r.status === 'offen' && b.vorgemerkt == null) P.schon.push({ r, b }); }
   }
@@ -1834,10 +1835,10 @@ function azDanach(schritte, P) {
   const { D } = AZ, o = D.ort, karte = new Map(S.buchungen.map(b => [b.id, b])), alle = S.buchungen; schritte.forEach(([id, d]) => d ? karte.set(id, { id, ...d }) : karte.delete(id));
   let R; try { S.buchungen = [...karte.values()]; R = rechnen(); } finally { S.buchungen = alle; }
   const auf = b => b.art === 'umbuchung' ? umWeg(b.richtung).reduce((s, x, i) => x === o ? s + (i ? 1 : -1) * b.betrag : s, 0) : ort(b.quelle) === o ? wirkung(b) : 0, drin = new Set(D.zeilen.map(r => r.key));
-  // Was der Auszug noch nicht kennt: alles danach, und Umbuchungen, die bisher nur die andere Bank gebucht hat
-  const fehlt = b => { if (!b.erledigt) return false; const k = b.beleg && b.beleg[o]; if (k && drin.has(k.replace(/\|g$/, ''))) return false; return b.datum > D.bis || (!k && b.datum === D.bis && String(b.erledigtAm || '') > D.standAm) || (!k && !!b.beleg && b.art === 'umbuchung' && b.datum >= D.von); };
+  // Was der Auszug nicht kennt: alles danach, Vormerkungen von früher, und Umbuchungen, die bisher nur die andere Bank gebucht hat
+  const fehlt = b => { if (!b.erledigt) return false; const k = b.beleg && b.beleg[o]; if (k && drin.has(k.replace(/\|g$/, ''))) return false; return b.vorgemerkt != null || b.datum > D.bis || (b.datum === D.bis && (!!k || String(b.erledigtAm || '') > D.standAm)) || (!k && !!b.beleg && b.art === 'umbuchung' && b.datum >= D.von); };
   // Im Auszug erst vorgemerkt, in der App schon gebucht: der Auszug kennt den alten Betrag, es fehlt nur der Unterschied
-  const gebucht = new Map(P.schon.map(({ r, b }) => [b.beleg[o], r])), eigene = b => gebucht.get(String((b.beleg && b.beleg[o]) || '').replace(/\|g$/, '')), liste = [...karte.values()];
+  const gebucht = new Map(P.schon.filter(x => x.b).map(({ r, b }) => [b.beleg[o], r])), eigene = b => gebucht.get(String((b.beleg && b.beleg[o]) || '').replace(/\|g$/, '')), liste = [...karte.values()];
   const spaeter = r2(summe(liste.filter(b => !eigene(b) && fehlt(b)), auf) + summe(liste.filter(eigene), auf) - summe(P.schon, x => x.r.w)), a = R.E.abgleich;
   // Ein älterer Auszug ändert den Stand nicht: dein Abgleich weiß es besser
   return { R, spaeter, ziel: R.jetzt == null || D.stand == null || !D.passt || (o === 'konto' && a.am > D.standAm) ? null : r2(D.stand + spaeter) };
@@ -1918,7 +1919,7 @@ async function azSpeichern() {
   const { D, W } = AZ, o = D.ort, P = azPlan(), am = jetztIso(), neu = [], frisch = new Map(), bereichId = n => { if (!frisch.has(n)) frisch.set(n, S.db.collection('bereiche').doc().id); return frisch.get(n); };
   const schritte = azSchritte(P, () => { const id = S.db.collection('buchungen').doc().id; neu.push(id); return id; }, bereichId, am), N = azDanach(schritte, P), diff = N.ziel != null && W.stand === 'datei' ? r2(N.ziel - N.R[o]) : 0;
   const alt = schritte.filter(([id]) => !neu.includes(id)).map(([id, d]) => ({ id, weg: !d, d: stripMeta(S.buchungen.find(b => b.id === id)) })), e = S.einlesen || {};
-  const davor = S.einlesen ? { ab: e.ab || null, weg: e.weg || [], regeln: e.regeln || {}, bis: e.bis || {}, ende: e.ende || {} } : null, hier = new Set(P.gruppen.flatMap(g => g.zeilen.map(r => r.key)));
+  const davor = S.einlesen ? { ab: e.ab || null, weg: e.weg || [], regeln: e.regeln || {}, bis: e.bis || {}, ende: e.ende || {}, storniert: e.storniert || [] } : null, hier = new Set(P.gruppen.flatMap(g => g.zeilen.map(r => r.key)));
   // Gemerkt wird nur, was in der Vorschau selbst umgestellt wurde. Ein einzelner Eintrag, der später geändert wird, ändert die Regel nicht.
   const regeln = { ...(e.regeln || {}) }; P.gruppen.forEach(g => { const w = W.g[g.k] || (g.unbekannt && W.alle ? g.wahl : null); if (w && w !== 'weg') regeln[g.k.replace(/\|weg$/, '')] = w.startsWith('b:neu:') ? 'b:' + bereichId(w.slice(6)) : w; });
   return schreiben(async () => {
@@ -1926,7 +1927,7 @@ async function azSpeichern() {
     for (const [n, id] of frisch) await S.db.doc('bereiche/' + id).set({ name: n, budget: 0, pos: pos + i++, geloescht: false, geaendert: am });
     for (const [id, d] of schritte) await (d ? S.db.doc('buchungen/' + id).set(d) : S.db.doc('buchungen/' + id).delete());
     const snap = await einstRef().get(), E = snap.exists ? snap.data() : {}, spaeter = !(e.bis && e.bis[o] > D.bis);
-    const doc = { am, ort: o, ab: W.alt && D.von < azAb() ? D.von : azAb(), weg: [...(e.weg || []).filter(k => !hier.has(k)), ...P.gruppen.filter(g => g.wahl === 'weg').flatMap(g => g.zeilen.map(r => r.key))], regeln, bis: { ...(e.bis || {}), ...(spaeter ? { [o]: D.bis } : {}) }, ende: { ...(e.ende || {}), ...(spaeter && D.stand != null ? { [o]: o === 'konto' ? D.stand : r2(D.stand - summe(D.zeilen.filter(r => r.status === 'offen'), r => r.w)) } : {}) }, neu, alt, bereiche: [...frisch.values()], davor };
+    const doc = { am, ort: o, ab: W.alt && D.von < azAb() ? D.von : azAb(), weg: [...(e.weg || []).filter(k => !hier.has(k)), ...P.gruppen.filter(g => g.wahl === 'weg').flatMap(g => g.zeilen.map(r => r.key))], regeln, storniert: [...new Set([...(e.storniert || []), ...D.zeilen.filter(r => r.status === 'weg').map(r => r.basis), ...P.storno.map(({ b }) => b.beleg[o].split('|').slice(0, -2).join('|'))])].slice(-400), bis: { ...(e.bis || {}), ...(spaeter ? { [o]: D.bis } : {}) }, ende: { ...(e.ende || {}), ...(spaeter && D.stand != null ? { [o]: o === 'konto' ? D.stand : r2(D.stand - summe(D.zeilen.filter(r => r.status === 'offen'), r => r.w)) } : {}) }, neu, alt, bereiche: [...frisch.values()], davor };
     if (diff) { Object.assign(doc, { diff, abgleichAm: E.abgleich.am, fehlte: E.abgleich[o] === undefined }); await einstRef().set({ ...E, abgleich: { ...E.abgleich, [o]: r2((Number(E.abgleich[o]) || 0) + diff) }, geaendert: am }); }
     await S.db.doc('haushalt/einlesen').set(doc);
   }, neu.length ? `${neu.length} ${neu.length === 1 ? 'Eintrag' : 'Einträge'} eingelesen` : 'Übernommen', 'einlesen');
@@ -2089,8 +2090,8 @@ async function zyklusAbschliessen({ ent = [], wieder = null, fuer = null } = {})
 }
 async function sicherung() {
   if (!S.downloads) return;
-  const { ab, weg, regeln, bis, ende } = S.einlesen || {};
-  const daten = { exportiert: jetztIso(), einstellungen: S.einst, buchungen: S.buchungen, fixkosten: S.fix, bereiche: S.bereiche, zyklen: S.zyklen, ...(S.einlesen ? { einlesen: { ab, weg, regeln, bis, ende } } : {}) };
+  const { ab, weg, regeln, bis, ende, storniert } = S.einlesen || {};
+  const daten = { exportiert: jetztIso(), einstellungen: S.einst, buchungen: S.buchungen, fixkosten: S.fix, bereiche: S.bereiche, zyklen: S.zyklen, ...(S.einlesen ? { einlesen: { ab, weg, regeln, bis, ende, storniert } } : {}) };
   try { await S.downloads.save({ filename: `haushaltsbuch-${heute()}.json`, data: JSON.stringify(daten, null, 2) }); if (!await einstAendern({ letzteSicherung: jetztIso() }, 'Sicherung gespeichert')) toast('Sicherung gespeichert. Der Speicher im Browser ist aber voll.'); }
   catch (e) { if (e?.code !== 'declined') toast('Herunterladen hat nicht geklappt.'); }
 }
@@ -2133,8 +2134,8 @@ function importPruefen(inhalt) {
   if (!ohneEinst) karte['haushalt/einstellungen'] = d.einstellungen; else if (S.einst) karte['haushalt/einstellungen'] = S.einst;
   const el = d.einlesen;
   if (el && typeof el === 'object') {
-    const paare = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => f(v)));
-    karte['haushalt/einlesen'] = { ab: /^\d{4}-\d{2}-\d{2}$/.test(el.ab) ? el.ab : null, weg: (Array.isArray(el.weg) ? el.weg : []).filter(x => typeof x === 'string'), regeln: paare(el.regeln, v => typeof v === 'string'), bis: paare(el.bis, v => /^\d{4}-\d{2}-\d{2}$/.test(v)), ende: paare(el.ende, v => typeof v === 'number') };
+    const texte = l => (Array.isArray(l) ? l : []).filter(x => typeof x === 'string'), paare = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => f(v)));
+    karte['haushalt/einlesen'] = { ab: /^\d{4}-\d{2}-\d{2}$/.test(el.ab) ? el.ab : null, weg: texte(el.weg), storniert: texte(el.storniert), regeln: paare(el.regeln, v => typeof v === 'string'), bis: paare(el.bis, v => /^\d{4}-\d{2}-\d{2}$/.test(v)), ende: paare(el.ende, v => typeof v === 'number') };
   }
   sparUmstellen(karte);
   const n = pre => Object.keys(karte).filter(k => k.startsWith(pre + '/')).length;
