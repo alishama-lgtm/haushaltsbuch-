@@ -242,7 +242,7 @@ textarea { resize: vertical; }
     <div class="card"><h2>Haushaltsbuch wird geladen …</h2>
       <noscript><div class="banner">JavaScript ist ausgeschaltet. Bitte die Seite in Safari oder Chrome öffnen.</div></noscript></div>
   </main>
-  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 20 · <span id="gespeichert">—</span></footer>
+  <footer class="foot">Nur auf diesem Gerät gespeichert<br>Version 21 · <span id="gespeichert">—</span></footer>
 </div>
 <nav class="leiste" id="leiste" aria-label="Hauptmenü"><div class="innen">
   <a href="#uebersicht" data-t="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Übersicht</a>
@@ -1603,7 +1603,7 @@ function csvZeit(s) {
 function revolutLesen(text) {
   const [kopf, ...roh] = csvZeilen(text), sp = {};
   (kopf || []).forEach((k, i) => { const n = k.trim().toLowerCase(), f = Object.keys(RV_KOPF).find(x => sp[x] === undefined && RV_KOPF[x].test(n)); if (f) sp[f] = i; });
-  if (['beginn', 'ende', 'text', 'betrag', 'waehrung', 'status', 'stand'].some(f => sp[f] === undefined)) throw 'Diese Datei kenne ich nicht. Ich lese den Kontoauszug von Revolut (Format „Excel“) und den von Bank Austria (PDF).';
+  if (['beginn', 'ende', 'text', 'betrag', 'waehrung', 'status', 'stand'].some(f => sp[f] === undefined)) throw /^.?Datum;Art;Bezeichnung;Bereich/.test(text) ? 'Das ist die Tabelle aus dieser App, nicht der Kontoauszug von der Bank.' : /^\s*\{/.test(text) ? 'Das ist eine Sicherung dieser App. Die spielst du unter Mehr → Einstellungen ein.' : 'Diese Datei kenne ich nicht. Ich lese den Kontoauszug von Bank Austria (PDF) und den von Revolut (PDF oder Excel).';
   const feld = (z, f) => sp[f] === undefined ? '' : String(z[sp[f]] ?? '').trim(), D = { ort: 'revolut', zeilen: [], fremd: 0, andere: 0, unklar: 0, storniert: 0, leer: 0, rueck: [], stand: null, start: null };
   const produkte = {}; roh.forEach(z => { const p = feld(z, 'produkt'); produkte[p] = (produkte[p] || 0) + 1; });
   const haupt = Object.keys(produkte).find(p => /^(giro|current)/i.test(p)) ?? Object.keys(produkte).sort((a, b) => produkte[b] - produkte[a])[0], nr = {};
@@ -1618,17 +1618,14 @@ function revolutLesen(text) {
     const basis = `${isoTag(wann)}T${pad(wann.getHours())}:${pad(wann.getMinutes())}:${pad(wann.getSeconds())}|${text}`, fest = `${basis}|${betrag.toFixed(2)}`;
     if (status === 'weg') D.storniert++; else nr[fest] = (nr[fest] || 0) + 1;
     // am = ab wann das Guthaben kleiner ist. Das ist bei Revolut schon der Einkauf, nicht erst die Buchung.
-    const r = { basis, key: `${fest}|${nr[fest] || 1}`, am: wann.toISOString(), datum: isoTag(zu), kauf: isoTag(wann), status, betrag, gebuehr, w, stand: feld(z, 'stand') ? csvZahl(feld(z, 'stand')) : null, titel: schoenerName(text), such: text.toLowerCase() };
-    if (betrag < 0 && /atm|automat|abheb|bargeld|cash/i.test(art)) r.um = 'revolut-bar';
-    else if (betrag > 0 && /einzahlung|top.?up|auflad/i.test(art) && (eigenerName(text) || /apple pay|google pay|\*\s?\d{4}\b/i.test(text))) r.um = 'konto-revolut';
-    else if (/umtausch|exchange/i.test(art)) r.tausch = true;
-    else if (betrag > 0 && /karte|card|erstatt|refund/i.test(art)) r.zurueck = true;
+    const r = { basis, key: `${fest}|${nr[fest] || 1}`, text, start: isoTag(wann), am: wann.toISOString(), datum: isoTag(zu), kauf: isoTag(wann), status, betrag, gebuehr, w, stand: feld(z, 'stand') ? csvZahl(feld(z, 'stand')) : null, titel: schoenerName(text), such: text.toLowerCase() };
+    revArt(r, text, art, false);
     D.zeilen.push(r);
   }
   if (!D.zeilen.length) throw D.fremd ? 'In der Datei sind keine Zahlungen in Euro. Nimm in Revolut den Auszug vom Euro-Konto.' : 'In der Datei sind keine Zahlungen. Wähle in Revolut einen längeren Zeitraum.';
   // Nachrechnen: jeder Kontostand in der Datei muss sich aus dem davor ergeben
   const fertig = D.zeilen.filter(r => r.status === 'da'), geht = l => l.every((r, i) => r.stand != null && isFinite(r.stand) && (!i || r2(l[i - 1].stand + r.w) === r.stand));
-  const reihe = geht(fertig) ? fertig : geht([...fertig].reverse()) ? [...fertig].reverse() : null; D.passt = !!reihe && !D.unklar;
+  const reihe = geht(fertig) ? fertig : geht([...fertig].reverse()) ? [...fertig].reverse() : null; D.passt = !!reihe && !D.unklar; const spuren = {}; if (reihe) reihe.forEach(r => { r.spur = revSpur(r.datum, r.w, r.stand, spuren); });
   if (reihe && reihe.length) { D.start = r2(reihe[0].stand - reihe[0].w); D.stand = r2(reihe[reihe.length - 1].stand + summe(D.zeilen.filter(r => r.status === 'offen'), r => r.w)); }
   D.zeilen.sort((a, b) => b.am.localeCompare(a.am));   // die neueste zuerst
   const tage = D.zeilen.map(r => r.datum).sort(); D.von = tage[0]; D.bis = tage[tage.length - 1]; D.standAm = D.zeilen[0].am;
@@ -1640,29 +1637,101 @@ function revolutLesen(text) {
    Passt etwas nicht zum bekannten Aufbau, bricht es ab, statt zu raten. */
 async function pdfSeiten(bytes) {
   if (typeof DecompressionStream !== 'function') throw 'Für das PDF braucht dein Handy neuere Software (iPhone ab iOS 16.4).';
-  const lesen = b => new TextDecoder('windows-1252').decode(b), t = lesen(bytes), objekte = new Map();   // ein Zeichen pro Byte, damit die Stellen stimmen
+  const roh = b => { let t = ''; for (let i = 0; i < b.length; i += 8192) t += String.fromCharCode(...b.subarray(i, i + 8192)); return t; }, t = roh(bytes), objekte = new Map();   // ein Zeichen pro Byte, damit die Stellen stimmen
   for (const m of t.matchAll(/(?:^|[\r\n\s])(\d{1,7}) 0 obj\b/g)) objekte.set(m[1], m.index + m[0].length);
   const kopf = n => { const a = objekte.get(n); return a === undefined ? '' : t.slice(a, Math.min(a + 4000, t.indexOf('endobj', a))).split('stream')[0]; }, seiten = [];
-  for (const n of objekte.keys()) {
-    const k = kopf(n), inhalt = /\/Type\s*\/Page(?![A-Za-z])/.test(k) && /\/Contents\s*(?:\[([^\]]*)\]|(\d+) 0 R)/.exec(k), teile = []; if (!inhalt) continue;
-    for (const c of (inhalt[1] !== undefined ? [...inhalt[1].matchAll(/(\d+) 0 R/g)].map(x => x[1]) : [inhalt[2]])) {
-      const d = kopf(c), L = /\/Length (\d+)( 0 R)?/.exec(d), lang = Number(L && L[2] ? kopf(L[1]) : L && L[1]); if (!lang || !/FlateDecode/.test(d)) throw UNBEKANNT;
-      let a = t.indexOf('stream', objekte.get(c)) + 6; a += t[a] === '\r' ? 2 : 1;
-      teile.push(lesen(await new Response(new Blob([bytes.subarray(a, a + lang)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()));
+  const strom = async n => {
+    const d = kopf(n), L = /\/Length (\d+)( 0 R)?/.exec(d), lang = Number(L && L[2] ? kopf(L[1]) : L && L[1]); if (!lang || !/FlateDecode/.test(d)) throw UNBEKANNT;
+    let a = t.indexOf('stream', objekte.get(n)) + 6; a += t[a] === '\r' ? 2 : 1;
+    return roh(new Uint8Array(await new Response(new Blob([bytes.subarray(a, a + lang)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()));
+  };
+  // Zeichentabelle einer Schrift: welche zwei Byte stehen für welchen Buchstaben. Ohne Tabelle gilt die übliche Windows-Schrift.
+  const tabellen = new Map(), tabelle = async n => {
+    if (tabellen.has(n)) return tabellen.get(n);
+    const u = /\/ToUnicode (\d+) 0 R/.exec(kopf(n)), zu = h => String.fromCharCode(...(h.match(/.{4}/g) || []).map(x => parseInt(x, 16))); let k = null;
+    if (u) {
+      k = new Map(); const c = await strom(u[1]);
+      for (const [, teil] of c.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of teil.matchAll(/<(\w+)>\s*<(\w+)>/g)) k.set(parseInt(m[1], 16), zu(m[2]));
+      for (const [, teil] of c.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const m of teil.matchAll(/<(\w+)>\s*<(\w+)>\s*(?:<(\w+)>|\[([^\]]*)\])/g)) {
+        const a = parseInt(m[1], 16), b = Math.min(parseInt(m[2], 16), a + 65535), liste = m[4] !== undefined ? [...m[4].matchAll(/<(\w+)>/g)].map(x => zu(x[1])) : null;
+        for (let i = a; i <= b; i++) k.set(i, liste ? liste[i - a] || '' : zu(m[3]).slice(0, -1) + String.fromCharCode(zu(m[3]).slice(-1).charCodeAt(0) + i - a));
+      }
     }
-    const stuecke = []; let x = 0, y = 0;
-    for (const m of teile.join('\n').matchAll(/(?:-?[\d.]+\s+){4}(-?[\d.]+)\s+(-?[\d.]+)\s+Tm\b|\(((?:\\[\s\S]|[^\\()])*)\)\s*Tj/g)) {
-      if (m[1] !== undefined) { x = Number(m[1]); y = Number(m[2]); continue; }
-      const s = m[3].replace(/\\([0-7]{1,3}|[\s\S])/g, (_, c) => /[0-7]/.test(c) ? String.fromCharCode(parseInt(c, 8)) : ({ n: '\n', r: '\r', t: '\t' })[c] ?? c).replace(/\s+$/, '');
-      if (s) stuecke.push({ x, y, s });
+    tabellen.set(n, k); return k;
+  };
+  const windows = new TextDecoder('windows-1252');
+  for (const n of objekte.keys()) {
+    const k = kopf(n), inhalt = /\/Type\s*\/Page(?![A-Za-z])/.test(k) && /\/Contents\s*(?:\[([^\]]*)\]|(\d+) 0 R)/.exec(k), teile = [], schriften = {}; if (!inhalt) continue;
+    for (const c of (inhalt[1] !== undefined ? [...inhalt[1].matchAll(/(\d+) 0 R/g)].map(x => x[1]) : [inhalt[2]])) teile.push(await strom(c));
+    const r = /\/Resources\s+(\d+) 0 R/.exec(k), res = r ? kopf(r[1]) : k, f = /\/Font\s+(\d+) 0 R/.exec(res), liste = f ? kopf(f[1]) : (/\/Font\s*<<([^>]*)>>/.exec(res) || [])[1] || '';
+    for (const m of liste.matchAll(/\/([\w+.-]+)\s+(\d+) 0 R/g)) schriften[m[1]] = await tabelle(m[2]);
+    const stuecke = []; let x = 0, y = 0, schrift = null, g = 0;
+    for (const m of teile.join('\n').matchAll(/\/([\w+.-]+)\s+([\d.]+)\s+Tf\b|(?:-?[\d.]+\s+){4}(-?[\d.]+)\s+(-?[\d.]+)\s+Tm\b|\(((?:\\[\s\S]|[^\\()])*)\)\s*Tj/g)) {
+      if (m[1] !== undefined) { schrift = schriften[m[1]] || null; g = Number(m[2]); continue; }
+      if (m[3] !== undefined) { x = Number(m[3]); y = Number(m[4]); continue; }
+      const z = m[5].replace(/\\([0-7]{1,3}|\r\n|[\s\S])/g, (_, c) => /^[0-7]/.test(c) ? String.fromCharCode(parseInt(c, 8) & 255) : ({ n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', '\n': '', '\r': '', '\r\n': '' })[c] ?? c);
+      let s = ''; if (schrift) for (let i = 0; i + 1 < z.length; i += 2) s += schrift.get(z.charCodeAt(i) * 256 + z.charCodeAt(i + 1)) ?? ''; else s = windows.decode(Uint8Array.from(z, c => c.charCodeAt(0)));
+      s = s.replace(/\s+$/, ''); if (s) stuecke.push({ x, y, s, g });
     }
     seiten.push(stuecke);
   }
   return seiten;
 }
+/* ── Revolut (PDF) ──
+   Dieselben Zahlungen wie in der Excel-Datei, aber ohne Uhrzeit und bei gebuchten ohne den Tag des Einkaufs. Die Beträge enthalten die Gebühr schon. */
+const MONAT_NR = t => ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'].indexOf(t.toLowerCase().replace('jänner', 'januar').replace('feber', 'februar')) + 1;
+function revolutPdfLesen(seiten) {
+  const geld = t => { const m = /^(-?)([\d.]+),(\d\d)\s*€$/.exec(t); return m ? (m[1] ? -1 : 1) * Number(m[2].replace(/\./g, '') + '.' + m[3]) : null; }, D = { ort: 'revolut', pdf: true, zeilen: [], fremd: 0, andere: 0, unklar: 0, storniert: 0, leer: 0, rueck: [] };
+  // „Seite 1 von 4“ steht in einzelnen Stücken nebeneinander
+  const seite = st => { const a = st.find(p => /^Seite\b/.test(p.s)); return a && /^Seite (\d+) von (\d+)$/.exec(st.filter(p => Math.abs(p.y - a.y) < 2 && p.x >= a.x).sort((p, q) => p.x - q.x).map(p => p.s.trim()).join(' ')); };
+  const blatt = seiten.map(st => ({ st, n: seite(st) })).filter(b => b.n).sort((a, b) => a.n[1] - b.n[1]);
+  if (!seiten.some(st => st.some(p => /^EUR-Kontoauszug$/.test(p.s)))) throw 'Nimm in Revolut bitte den Auszug vom Euro-Konto, auf Deutsch. Sonst geht auch das Format „Excel“.';
+  if (!blatt.length || blatt.length !== Number(blatt[0].n[2]) || blatt.some((b, i) => Number(b.n[1]) !== i + 1)) throw 'In diesem PDF fehlen Seiten. Bitte den ganzen Auszug nehmen.';
+  let teil = '', zeile = null, summen = null, zeitraum = null, erstellt = ''; const roh = [];
+  for (const { st } of blatt) for (const p of [...st].sort((a, b) => Math.abs(b.y - a.y) < 2 ? a.x - b.x : b.y - a.y)) {
+    const gen = /^Generiert am (\d\d)\.(\d\d)\.(\d{4})$/.exec(p.s); if (gen) { erstellt = `${gen[3]}-${gen[2]}-${gen[1]}`; continue; }
+    if (p.y < 115) continue;   // Fußzeile
+    const k = /^(.+?) von (\d+)\. (\p{L}+) (\d{4}) (?:bis|zu|an) (\d+)\. (\p{L}+) (\d{4})$/u.exec(p.s);
+    if (k && p.x < 60) { teil = /^Kontotransaktionen/.test(k[1]) ? 'da' : /^Ausstehend/.test(k[1]) ? 'offen' : /^Rückgängig gemacht/.test(k[1]) ? 'weg' : 'fremd'; zeile = null; if (teil === 'da') zeitraum = [[k[4], k[3], k[2]], [k[7], k[6], k[5]]].map(([j, m, t]) => `${j}-${pad(MONAT_NR(m))}-${pad(t)}`); continue; }
+    if (!teil) { if (p.x < 60 && /\(Girokonto\)/.test(p.s)) summen = st.filter(q => Math.abs(q.y - p.y) < 2 && geld(q.s) != null).sort((a, b) => a.x - b.x).map(q => geld(q.s)); continue; }
+    const tag = p.x < 60 && /^(\d\d)\.(\d\d)\.(\d{4})$/.exec(p.s);
+    if (tag) { zeile = { teil, datum: `${tag[3]}-${tag[2]}-${tag[1]}`, y: p.y, st, text: '', an: '', aus: null, ein: null, stand: null, gebuehr: 0, karte: false }; roh.push(zeile); continue; }
+    if (!zeile || zeile.st !== st) continue;   // Spaltenköpfe
+    const b = geld(p.s);
+    if (Math.abs(p.y - zeile.y) < 2) { if (b == null) { if (p.x < 330) zeile.text = p.s; } else if (p.x < 410) zeile.aus = b; else if (p.x < 490) zeile.ein = b; else zeile.stand = b; }
+    else if (p.x < 330) { const f = /^Gebühr: (.+)$/.exec(p.s); if (f && geld(f[1]) != null) zeile.gebuehr = geld(f[1]); if (/^Karte:/.test(p.s)) zeile.karte = true; if (/^(An|Von):/.test(p.s)) zeile.an += ' ' + p.s.replace(/^\w+:\s*/, ''); }
+  }
+  if (!summen || summen.length !== 4 || !zeitraum || zeitraum.some(d => !csvZeit(d)) || !roh.some(z => z.teil === 'da')) throw UNBEKANNT;
+  const nr = {}; let i = 0;
+  for (const z of roh) {
+    if (z.teil === 'fremd') { D.andere++; continue; }
+    if (!z.text || (z.aus == null) === (z.ein == null) || (z.teil === 'da') !== (z.stand != null)) throw UNBEKANNT;
+    const w = r2(z.ein != null ? z.ein : -z.aus), betrag = r2(w + z.gebuehr), text = z.text.replace(/\s+/g, ' ').slice(0, 120); if (!w) { D.leer++; continue; }
+    const art = z.teil === 'da' ? 'B' : 'T', fest = `${z.datum}${art}|${text}|${betrag.toFixed(2)}`, spur = z.teil === 'da' ? revSpur(z.datum, w, z.stand, nr) : null;
+    if (z.teil === 'weg') D.storniert++; else nr[fest] = (nr[fest] || 0) + 1;
+    D.zeilen.push(revArt({ pdf: true, basis: `${z.datum}${art}|${text}`, key: spur ? `${z.datum}B|${text}|${betrag.toFixed(2)}|${spur.split('|').slice(2).join('/')}` : `${fest}|${nr[fest] || 1}`, spur, text, start: z.teil === 'da' ? null : z.datum,
+      am: new Date(Number(z.datum.slice(0, 4)), z.datum.slice(5, 7) - 1, Number(z.datum.slice(8, 10)), 0, 0, i++).toISOString(), datum: z.datum, kauf: z.datum, status: z.teil, betrag, gebuehr: z.gebuehr, w, stand: z.stand, titel: schoenerName(text), such: `${text} ${z.an}`.toLowerCase(), karte: z.karte }, text, '', betrag > 0 && z.karte));
+  }
+  const fertig = D.zeilen.filter(r => r.status === 'da');
+  D.passt = fertig.every((r, j) => r2((j ? fertig[j - 1].stand : summen[0]) + r.w) === r2(r.stand)) && summe(fertig.filter(r => r.w < 0), r => -r.w) === r2(summen[1]) && summe(fertig.filter(r => r.w > 0), r => r.w) === r2(summen[2]) && (!fertig.length || r2(fertig[fertig.length - 1].stand) === r2(summen[3]));
+  D.start = summen[0]; D.stand = r2(summen[3] + summe(D.zeilen.filter(r => r.status === 'offen'), r => r.w));
+  D.zeilen.sort((a, b) => b.am.localeCompare(a.am)); D.von = zeitraum[0]; D.bis = erstellt && erstellt < zeitraum[1] ? erstellt : zeitraum[1];
+  const schluss = new Date(Number(D.bis.slice(0, 4)), D.bis.slice(5, 7) - 1, Number(D.bis.slice(8, 10)), 23, 59, 59); D.standAm = new Date(Math.min(schluss, Date.now())).toISOString(); D.erstellt = erstellt;
+  return D;
+}
+/* Woran man eine gebuchte Revolut-Zahlung in beiden Formaten erkennt: Buchungstag, Betrag mit Gebühr und der Kontostand danach */
+const revSpur = (datum, w, stand, nr) => { const k = `${datum}|${w.toFixed(2)}|${stand.toFixed(2)}`; nr['#' + k] = (nr['#' + k] || 0) + 1; return `${k}|${nr['#' + k]}`; };
+function revArt(r, text, art, erstattung) {
+  const { betrag } = r, name = /^(Bargeld|Geldautomat|ATM|Cash)/i; r.karte = r.karte || /karte|card/i.test(art);
+  if (betrag > 0 && (erstattung || /karte|card|erstatt|refund/i.test(art) || /^(rückerstattung|refund)/i.test(text)) && !/apple pay|google pay/i.test(text)) r.zurueck = true;
+  else if (betrag < 0 && (/atm|automat|abheb|bargeld|cash/i.test(art) || name.test(text))) r.um = 'revolut-bar';
+  else if (betrag > 0 && (/einzahlung|top.?up|auflad/i.test(art) || !art) && (/apple pay|google pay|\*\s?\d{4}\b/i.test(text) || (/einzahlung|top.?up|auflad/i.test(art + text) && eigenerName(text)))) r.um = 'konto-revolut';
+  else if (/umtausch|exchange/i.test(art) || (!art && /^(umtausch|umgetauscht|exchanged)/i.test(text))) r.tausch = true;
+  return r;
+}
 const baGeld = s => { const m = /^\s*([\d.]+),(\d\d)(-?)$/.exec(s); return m ? (m[3] ? -1 : 1) * Number(m[1].replace(/\./g, '') + '.' + m[2]) : null; };   // das Minus steht hinten
 function bankAustriaLesen(seiten) {
-  const alles = seiten.flat().map(p => p.s).join('\n'); if (!/BKAUATWW/.test(alles)) throw /revolut/i.test(alles) ? 'Von Revolut brauche ich die Excel-Datei, nicht das PDF. Wähle beim Kontoauszug das Format „Excel“.' : 'Dieses PDF kenne ich nicht. Ich lese den Kontoauszug von Bank Austria.';
+  const alles = seiten.flat().map(p => p.s).join('\n'); if (!/BKAUATWW/.test(alles)) throw 'Dieses PDF kenne ich nicht. Ich lese den Kontoauszug von Bank Austria und den von Revolut.';
   const blatt = [];
   for (const st of seiten) {
     const k = st.map(p => /^(\d\d)\.(\d\d)\.(\d{4})\s+(\d{3}) (\d{5})\s+([A-Z]{3})\b/.exec(p.s)).find(Boolean);
@@ -1745,40 +1814,70 @@ function azPasst(b, r, o) {
   if (andere || r.zurueck || r.storno || !(r.w < 0 ? b.art === 'ausgabe' || b.art === 'zahlung' : b.art === 'einnahme')) return null;
   const hier = ort(b.quelle) === o, geplant = b.art === 'zahlung' || b.fixId || !b.erledigt;
   if (gleich) return (hier && tage <= (geplant ? 7 : 3)) || (name && tage <= (geplant ? 7 : 1)) ? wert + (hier ? 0 : 1) : null;
-  // Die Rechnung war etwas anders als geplant: nur wenn sie noch offen ist und der Name passt
-  return !b.erledigt && name && hier && tage <= 10 && Math.abs(Math.abs(r.w) - b.betrag) <= b.betrag * .3 ? wert + 40 : null;
+  // Von Hand wird gern gerundet (511 statt 511,15), und Rechnungen sind oft etwas anders als geplant
+  const plan = b.art === 'zahlung' || b.art === 'einnahme', soll = Math.abs(b.betrag), anders = Math.abs(Math.abs(r.w) - soll); if (!hier) return null;
+  if (plan && !r.karte && tage <= 7 && anders <= Math.max(1, soll * .01)) return wert + 20;
+  if (!plan && name && tage <= 3 && anders <= Math.max(1, soll * .05)) return wert + 30;
+  return plan && name && tage <= 10 && anders <= soll * .3 ? wert + 40 : null;
 }
 const gruppeFuer = r => { const g = GRUPPEN.find(x => x[1].test(r.such)); if (!g) return null; if (!g[0]) return bereiche().some(b => b.id === 'lebensmittel') ? 'b:lebensmittel' : null; const da = bereiche().find(b => !b.ausWoche && b.id !== 'sonstiges' && (g[2].test(b.name) || titelSchluessel(b.name) === titelSchluessel(g[0]))); return 'b:' + (da ? da.id : 'neu:' + g[0]); };
 const zyklusVonTag = d => (zeitraeume().find(z => d >= z.von && d <= z.bis) || {}).von || '';
 const wahlGueltig = w => !!w && (!w.startsWith('b:') || w.startsWith('b:neu:') || bereiche().some(b => b.id === w.slice(2)));
 /* Jede Zeile bekommt genau einen Platz: schon da, geändert, storniert, schon eingetragen, zu alt oder neu */
+/* Schlüssel einer Revolut-Zeile: „2026-12-28T08:00:00|Text|Betrag|Nummer“. Aus dem PDF ohne Uhrzeit („…T|“) oder nur mit dem Buchungstag („…B|“). */
+const azKey = k => { const t = String(k).split('|'); return { start: t[0][10] === 'T' ? t[0].slice(0, 10) : null, tag: t[0].slice(0, 10), zeit: t[0].length > 11 ? t[0] : null, text: t.slice(1, -2).join('|'), betrag: Number(t[t.length - 2]) }; };
+/* Ist das dieselbe Zahlung in einem anderen Zustand oder Format? 0 = gleicher Betrag, 1000 = anderer Betrag, dazu der Abstand in Tagen. null = nein */
+function azGleiche(key, r) {
+  const a = azKey(key); if (a.text !== r.text) return null;
+  const b = azKey(r.key), anders = a.betrag === r.betrag ? 0 : 1000; if (a.zeit && b.zeit) return a.zeit === b.zeit ? anders : null;
+  if (a.start && b.start) return a.start === b.start ? anders : null;
+  if (!a.start && !b.start) return null;
+  const tage = a.start ? tageZwischen(a.start, b.tag) : tageZwischen(b.start, a.tag); return tage >= 0 && tage <= 15 ? anders + tage : null;   // vom Einkauf bis zur Buchung
+}
 function azPlan() {
   const { D, W } = AZ, o = D.ort, P = { da: 0, schon: [], alt: 0, nurSummen: 0, geaendert: [], storno: [], andere: [], hand: [], gruppen: [] }, ab = W.alt ? '' : azAb(), e = S.einlesen || {};
-  const fest = new Map(S.buchungen.filter(b => b.beleg && b.beleg[o]).map(b => [b.beleg[o], b])), vorgemerkt = S.buchungen.filter(b => b.vorgemerkt != null && b.beleg && b.beleg[o]), fertig = new Set(), rest = [], tot = new Set([...(e.storniert || []), ...D.zeilen.filter(r => r.status === 'weg').map(r => r.basis)]), lebt = new Set(D.zeilen.filter(r => r.status !== 'weg').map(r => r.key));
+  const eigene = S.buchungen.filter(b => b.beleg && b.beleg[o] && !b.beleg[o].endsWith('|g')), fest = new Map(eigene.map(b => [b.beleg[o], b])), spuren = new Map(eigene.filter(b => b.spur).map(b => [b.spur, b])), vorgemerkt = eigene.filter(b => b.vorgemerkt != null);
+  const fertig = new Set(), rest = [], lebt = new Set(D.zeilen.filter(r => r.status !== 'weg').map(r => r.key)), frei = b => !!b && !fertig.has(b.id), offen = []; P.drin = fertig;
+  const passt = (b, r) => { fertig.add(b.id); if (b.vorgemerkt != null && (r.status === 'da' || r2(Math.abs(azKey(b.beleg[o]).betrag)) !== r2(Math.abs(r.betrag)))) P.geaendert.push({ r: r.start ? r : { ...r, kauf: azKey(b.beleg[o]).start || r.kauf }, b }); else { P.da++; if (r.status === 'offen' && b.vorgemerkt == null) P.schon.push({ r, b }); } };
+  const beste = (liste, r) => liste.filter(frei).map(b => ({ b, d: azGleiche(b.beleg[o], r) })).filter(x => x.d != null).sort((a, b) => a.d - b.d)[0]?.b;
+  // 1. Was sicher dieselbe Zeile ist
   for (const r of D.zeilen.filter(r => r.status !== 'weg')) {
-    const b = fest.get(r.key) || (r.basis && vorgemerkt.find(x => !fertig.has(x.id) && !lebt.has(x.beleg[o]) && x.beleg[o].startsWith(r.basis + '|')));
-    // Ältere Datei nach der neueren eingelesen: hier noch vorgemerkt, in der App längst mit dem endgültigen Betrag gebucht
-    const schon = !b && r.status === 'offen' && S.buchungen.find(x => x.beleg && x.beleg[o] && !fertig.has(x.id) && !lebt.has(x.beleg[o]) && x.beleg[o].startsWith(r.basis + '|') && !x.beleg[o].endsWith('|g'));
-    if (schon) { fertig.add(schon.id); P.da++; P.schon.push({ r, b: schon }); continue; }
-    if (!b && r.status === 'offen' && tot.has(r.basis)) { P.da++; P.schon.push({ r, b: null }); continue; }   // inzwischen storniert
-    if (!b) { rest.push(r); continue; }
-    fertig.add(b.id); if (b.vorgemerkt != null && (r.status === 'da' || b.beleg[o] !== r.key)) P.geaendert.push({ r, b }); else { P.da++; if (r.status === 'offen' && b.vorgemerkt == null) P.schon.push({ r, b }); }
+    const b = [fest.get(r.key), r.spur && spuren.get(r.spur), r.status === 'offen' && vorgemerkt.find(x => frei(x) && azKey(x.beleg[o]).betrag === r.betrag && azGleiche(x.beleg[o], r) != null), r.pdf && r.status === 'da' && eigene.find(x => frei(x) && !x.spur && x.vorgemerkt == null && x.datum === r.datum && azKey(x.beleg[o]).text === r.text && azKey(x.beleg[o]).betrag === r.betrag)].find(frei);
+    if (b) passt(b, r); else offen.push(r);
   }
-  for (const r of D.zeilen.filter(r => r.status === 'weg')) { const b = vorgemerkt.find(x => !fertig.has(x.id) && x.beleg[o].startsWith(r.basis + '|')); if (b) { fertig.add(b.id); P.storno.push({ r, b }); } }
+  // 2. Stornierte Vormerkungen
+  for (const r of D.zeilen.filter(r => r.status === 'weg')) { const b = beste(vorgemerkt, r); if (b) { fertig.add(b.id); P.storno.push({ r, b }); } }
+  // 3. Vormerkungen, die inzwischen gebucht sind, auch mit anderem Betrag
+  const weiter = offen.filter(r => r.status === 'da').flatMap(r => vorgemerkt.filter(frei).map(b => ({ r, b, d: r.basis ? azGleiche(b.beleg[o], r) : null }))).filter(x => x.d != null).sort((a, b) => a.d - b.d), vergeben1 = new Set();
+  weiter.forEach(({ r, b }) => { if (frei(b) && !vergeben1.has(r)) { vergeben1.add(r); passt(b, r); } });
+  const tot = (S.einlesen && S.einlesen.storniert) || [], eigenTot = new Set(D.pdf ? [] : D.zeilen.filter(r => r.status === 'weg').map(r => r.basis));
+  rest.push(...offen.filter(r => !vergeben1.has(r) && (r.status === 'da' || !r.basis)));
+  // 4. Vorgemerkt: in einer neueren Datei schon gebucht, mit anderem Betrag schon bekannt, oder inzwischen storniert. Gleiche Beträge zuerst.
+  let uebrig = offen.filter(r => r.status === 'offen' && r.basis);
+  const verteilen = gleich => {
+    const paare = uebrig.flatMap(r => eigene.filter(b => frei(b) && (b.vorgemerkt != null || (!lebt.has(b.beleg[o]) && (b.beleg[o].startsWith(r.basis + '|') || b.datum >= D.bis)))).map(b => ({ r, b, d: azGleiche(b.beleg[o], r) }))).filter(x => x.d != null && (!gleich || x.d < 1000)).sort((a, b) => a.d - b.d), weg = new Set();
+    paare.forEach(({ r, b }) => { if (!weg.has(r) && frei(b)) { weg.add(r); passt(b, r); } }); uebrig = uebrig.filter(r => !weg.has(r));
+  };
+  verteilen(true);
+  uebrig = uebrig.filter(r => { const aus = eigenTot.has(r.basis) || tot.some(k => azGleiche(k + '|0|1', r) === 1000); if (aus) { P.da++; P.schon.push({ r, b: null }); } return !aus; });
+  verteilen(false); rest.push(...uebrig);
   // Vorgemerkt, und jetzt weder gebucht noch storniert im Auszug, obwohl der Tag mitten darin liegt: Revolut hat es fallen lassen
-  vorgemerkt.filter(b => !fertig.has(b.id) && (b.kauf || b.datum) > D.von && (b.kauf || b.datum) < D.bis).forEach(b => P.storno.push({ b }));
+  vorgemerkt.filter(b => frei(b) && (b.kauf || b.datum) > D.von && (b.kauf || b.datum) < D.bis).forEach(b => P.storno.push({ b }));
   const paare = rest.flatMap(r => S.buchungen.map(b => ({ r, b, d: azPasst(b, r, o) })).filter(x => x.d != null)).sort((a, b) => a.d - b.d), vergeben = new Set(), hand = new Map();
   paare.forEach(({ r, b }) => { if (!hand.has(r) && !vergeben.has(b.id)) { hand.set(r, b); vergeben.add(b.id); } });
   // Frühere Monate, zu denen es nur Summen gibt, bleiben unberührt: einzelne Einträge würden sie verdecken
   const summen = S.zyklen.filter(z => z.einnahmen != null || z.rechnungen != null || z.alltag != null).filter(z => !S.buchungen.some(b => b.datum >= z.von && b.datum <= z.bis)), karte = new Map(), weg = new Set(e.weg || []), info = titelInfo('ausgabe');
   // Ausgelassen bleibt ausgelassen, auch wenn sich der Betrag einer Vormerkung beim Buchen ändert
-  const wegBasis = new Set([...weg].filter(k => !lebt.has(k)).map(k => k.split('|').slice(0, -2).join('|'))), ausgelassen = r => weg.has(r.key) || (!!r.basis && wegBasis.has(r.basis));
+  const wegBasis = new Set([...weg].filter(k => !lebt.has(k)).map(k => k.split('|').slice(0, -2).join('|'))), ausgelassen = r => weg.has(r.key) || (!!r.spur && weg.has(r.spur)) || (!!r.basis && wegBasis.has(r.basis));
   for (const r of rest) {
     const b = hand.get(r);
-    if (b && b.beleg) { P.andere.push({ r, b }); continue; }   // kennt die App schon aus dem anderen Auszug
+    if (b && b.beleg) { P.andere.push({ r, b }); P.drin.add(b.id); continue; }   // kennt die App schon aus dem anderen Auszug
     if (r.datum < ab) { P.alt++; continue; }
     if (summen.some(z => r.datum >= z.von && r.datum <= z.bis)) { P.nurSummen++; continue; }
-    if (b) { P.hand.push({ r, b, zwei: W.zwei.has(r.key) }); if (!W.zwei.has(r.key)) continue; }
+    if (b) {
+      const unsicher = !!r.karte && (b.art === 'zahlung' || b.art === 'einnahme') && !aehnlicherName(b.titel, r.titel), zwei = W.zwei.has(r.key) ? W.zwei.get(r.key) : unsicher;   // runde Beträge sind oft zufällig gleich
+      P.hand.push({ r, b, zwei }); if (!zwei) { P.drin.add(b.id); continue; }
+    }
     const k = (r.um || `${r.w < 0 ? 'aus' : r.zurueck || r.storno ? 'zurueck' : 'ein'}|${titelSchluessel(r.titel) || r.titel}`) + (ausgelassen(r) ? '|weg' : ''), g = karte.get(k) || { k, titel: r.um ? umTitel(r.um) : r.titel, zeilen: [], raus: r.w < 0 };
     g.zeilen.push(r); karte.set(k, g);
   }
@@ -1796,21 +1895,21 @@ function azPlan() {
 }
 /* Was gespeichert wird: [Nummer, neuer Inhalt oder null]. Neue bekommen ihre Nummer von neueId, neue Bereiche von bereichId. */
 function azSchritte(P, neueId, bereichId, am) {
-  const o = AZ.D.ort, out = [], bereichAus = w => w.startsWith('b:neu:') ? bereichId(w.slice(6)) : w.slice(2), kauf = r => r.kauf !== r.datum ? { kauf: r.kauf } : {}, merk = (r, um) => r.status === 'offen' ? { vorgemerkt: um ? r.betrag : r.w } : {};   // bei Umbuchungen ohne Gebühr, die ist ein eigener Eintrag
+  const o = AZ.D.ort, out = [], bereichAus = w => w.startsWith('b:neu:') ? bereichId(w.slice(6)) : w.slice(2), kauf = r => r.kauf !== r.datum ? { kauf: r.kauf } : {}, merk = (r, um) => r.status === 'offen' ? { vorgemerkt: um ? r.betrag : r.w } : r.spur ? { spur: r.spur } : {};   // bei Umbuchungen ohne Gebühr, die ist ein eigener Eintrag
   const neuAus = r => { const zv = zyklusFuer(r.datum); return { datum: r.datum, ...kauf(r), von: vonWahl(), erledigt: true, erledigtAm: r.am, beleg: { [o]: r.key }, ...merk(r), keinSparen: true, erstellt: am, geaendert: am, ...(zv ? { zyklusVon: zv } : {}) }; };
-  const gebuehr = r => { if (!(r.gebuehr > 0)) return; const { vorgemerkt, ...x } = neuAus(r); out.push([neueId(), { ...x, beleg: { [o]: r.key + '|g' }, art: 'ausgabe', quelle: o, titel: `Gebühr ${ortName(o)}`, betrag: r.gebuehr, bereich: bereichAus(gruppeFuer({ such: 'gebühr' }) || 'b:sonstiges') }]); };
+  const gebuehr = r => { if (!(r.gebuehr > 0)) return; const { vorgemerkt, spur, ...x } = neuAus(r); out.push([neueId(), { ...x, beleg: { [o]: r.key + '|g' }, art: 'ausgabe', quelle: o, titel: `Gebühr ${ortName(o)}`, betrag: r.gebuehr, bereich: bereichAus(gruppeFuer({ such: 'gebühr' }) || 'b:sonstiges') }]); };
   const aufTag = (d, r) => { const zv = zyklusFuer(r.datum); Object.assign(d, { datum: r.datum, ...kauf(r) }); delete d.zyklusVon; if (zv) d.zyklusVon = zv; return d; };   // neuer Buchungstag, und der Zyklus, zu dem er gehört
   const gebuehrZu = b => S.buchungen.find(x => x.beleg && x.beleg[o] === b.beleg[o] + '|g');
   P.geaendert.forEach(({ r, b }) => {
     const { vorgemerkt, warOffen, ...rest } = stripMeta(b), unberuehrt = r2(Math.abs(b.betrag)) === Math.abs(r2(vorgemerkt));   // von Hand geänderte Beträge und Tage bleiben
-    out.push([b.id, { ...(b.datum === r.kauf ? aufTag({ ...rest }, r) : rest), beleg: { ...b.beleg, [o]: r.key }, ...(unberuehrt ? { betrag: (b.erstattung ? -1 : 1) * Math.abs(b.art === 'umbuchung' ? r.betrag : r.w) } : {}), ...merk(r, b.art === 'umbuchung'), ...(warOffen && r.status === 'offen' ? { warOffen } : {}), geaendert: am }]);
+    out.push([b.id, { ...(b.datum === r.kauf ? aufTag({ ...rest }, r) : rest), beleg: { ...b.beleg, [o]: r.pdf ? b.beleg[o] : r.key }, ...(unberuehrt ? { betrag: (b.erstattung ? -1 : 1) * Math.abs(b.art === 'umbuchung' ? r.betrag : r.w) } : {}), ...merk(r, b.art === 'umbuchung'), ...(warOffen && r.status === 'offen' ? { warOffen } : {}), geaendert: am }]);
     const g = gebuehrZu(b); if (b.art !== 'umbuchung') return;
-    if (!g) return gebuehr(r);
-    out.push([g.id, r.gebuehr > 0 ? { ...(b.datum === r.kauf ? aufTag(stripMeta(g), r) : stripMeta(g)), beleg: { ...g.beleg, [o]: r.key + '|g' }, betrag: r.gebuehr, geaendert: am } : null]);
+    if (!g) return gebuehr(r.pdf ? { ...r, key: b.beleg[o] } : r);
+    out.push([g.id, r.gebuehr > 0 ? { ...(b.datum === r.kauf ? aufTag(stripMeta(g), r) : stripMeta(g)), beleg: { ...g.beleg, [o]: (r.pdf ? b.beleg[o] : r.key) + '|g' }, betrag: r.gebuehr, geaendert: am } : null]);
   });
   P.storno.forEach(({ b }) => { out.push([b.id, b.warOffen ? { ...b.warOffen, geaendert: am } : null]); const g = gebuehrZu(b); if (g) out.push([g.id, null]); });   // war es eine geplante Rechnung, ist sie wieder offen
   // Die zweite Seite einer Umbuchung: ab wann zählt sie auf diesem Konto?
-  P.andere.forEach(({ r, b }) => out.push([b.id, { ...stripMeta(b), beleg: { ...b.beleg, [o]: r.key }, zeit: { ...(b.zeit || {}), [o]: r.am }, geaendert: am }]));
+  P.andere.forEach(({ r, b }) => out.push([b.id, { ...stripMeta(b), beleg: { ...b.beleg, [o]: r.key }, ...merk(r, true), zeit: { ...(b.zeit || {}), [o]: r.am }, geaendert: am }]));
   P.andere.filter(({ r }) => AZ.W.alt || r.datum >= azAb()).forEach(({ r }) => gebuehr(r));
   P.hand.filter(x => !x.zwei).forEach(({ r, b }) => {
     const { bereich, quelle, ...rest } = stripMeta(b), d = { ...rest, beleg: { ...(b.beleg || {}), [o]: r.key }, ...merk(r, !!r.um), ...(r.status === 'offen' && !b.erledigt ? { warOffen: stripMeta(b) } : {}), erledigt: true, erledigtAm: b.erledigt ? b.erledigtAm || null : r.am, betrag: Math.abs(r.um ? r.betrag : r.w), geaendert: am };
@@ -1835,11 +1934,15 @@ function azSchritte(P, neueId, bereichId, am) {
 function azDanach(schritte, P) {
   const { D } = AZ, o = D.ort, karte = new Map(S.buchungen.map(b => [b.id, b])), alle = S.buchungen; schritte.forEach(([id, d]) => d ? karte.set(id, { id, ...d }) : karte.delete(id));
   let R; try { S.buchungen = [...karte.values()]; R = rechnen(); } finally { S.buchungen = alle; }
-  const auf = b => b.art === 'umbuchung' ? umWeg(b.richtung).reduce((s, x, i) => x === o ? s + (i ? 1 : -1) * b.betrag : s, 0) : ort(b.quelle) === o ? wirkung(b) : 0, drin = new Set(D.zeilen.map(r => r.key));
+  const auf = b => b.art === 'umbuchung' ? umWeg(b.richtung).reduce((s, x, i) => x === o ? s + (i ? 1 : -1) * b.betrag : s, 0) : ort(b.quelle) === o ? wirkung(b) : 0, war = new Set(alle.map(b => b.id)), liste = [...karte.values()];
+  const mutter = b => { const k = b.beleg && b.beleg[o]; return k && k.endsWith('|g') ? liste.find(x => x.beleg && x.beleg[o] === k.slice(0, -2)) : null; };   // die Umbuchung zu einer Gebühr
   // Was der Auszug nicht kennt: alles danach, Vormerkungen von früher, und Umbuchungen, die bisher nur die andere Bank gebucht hat
-  const fehlt = b => { if (!b.erledigt) return false; const k = b.beleg && b.beleg[o]; if (k && drin.has(k.replace(/\|g$/, ''))) return false; const zu = k && k.endsWith('|g') && [...karte.values()].find(x => x.beleg && x.beleg[o] === k.slice(0, -2)); if (zu) return fehlt(zu); return b.vorgemerkt != null || b.datum > D.bis || (b.datum === D.bis && (!!k || String(b.erledigtAm || '') > D.standAm)) || (!k && !!b.beleg && b.art === 'umbuchung' && b.datum >= D.von); };
+  const fehlt = b => {
+    if (!b.erledigt || !war.has(b.id) || P.drin.has(b.id)) return false; const k = b.beleg && b.beleg[o], zu = mutter(b); if (zu) return fehlt(zu);
+    return b.vorgemerkt != null || b.datum > D.bis || (b.datum === D.bis && (!!k || String(b.erledigtAm || '') > D.standAm)) || (!k && !!b.beleg && b.art === 'umbuchung' && b.datum >= D.von);
+  };
   // Im Auszug erst vorgemerkt, in der App schon gebucht: der Auszug kennt den alten Betrag, es fehlt nur der Unterschied
-  const gebucht = new Map(P.schon.filter(x => x.b).map(({ r, b }) => [b.beleg[o], r])), eigene = b => gebucht.get(String((b.beleg && b.beleg[o]) || '').replace(/\|g$/, '')), liste = [...karte.values()];
+  const gebucht = new Set(P.schon.filter(x => x.b).map(x => x.b.id)), eigene = b => gebucht.has((mutter(b) || b).id);
   const spaeter = r2(summe(liste.filter(b => !eigene(b) && fehlt(b)), auf) + summe(liste.filter(eigene), auf) - summe(P.schon, x => x.r.w)), a = R.E.abgleich;
   // Ein älterer Auszug ändert den Stand nicht: dein Abgleich weiß es besser
   return { R, spaeter, ziel: R.jetzt == null || D.stand == null || !D.passt || (o === 'konto' && a.am > D.standAm) ? null : r2(D.stand + spaeter) };
@@ -1847,11 +1950,11 @@ function azDanach(schritte, P) {
 /* ── Fenster ── */
 async function azLaden(datei) {
   const bytes = new Uint8Array(await datei.arrayBuffer()), anfang = String.fromCharCode(...bytes.subarray(0, 5)); let D;
-  if (anfang.startsWith('%PDF')) D = bankAustriaLesen(await pdfSeiten(bytes));
+  if (anfang.startsWith('%PDF')) { const seiten = await pdfSeiten(bytes); D = seiten.some(st => st.some(p => /^Revolut Bank/.test(p.s))) ? revolutPdfLesen(seiten) : bankAustriaLesen(seiten); }
   else if (anfang.startsWith('PK')) throw 'Das ist eine Excel-Mappe. Ich brauche die Datei direkt aus Revolut, sie endet auf „.csv“.';
   else D = revolutLesen(new TextDecoder('utf-8').decode(bytes));
-  const m = Number(datei.lastModified) || 0, a = einst().abgleich; if (D.ort === 'revolut' && m > Date.parse(D.standAm) && m <= Date.now()) D.standAm = new Date(m).toISOString();
-  AZ = { D, W: { alt: false, alle: '', g: {}, zwei: new Set(), auf: new Set(['unbekannt']), stand: a && a.am && a[D.ort] !== undefined && a.am > D.standAm ? 'app' : 'datei' } };
+  const m = Number(datei.lastModified) || 0, a = einst().abgleich; if (D.ort === 'revolut' && m <= Date.now() && (D.pdf ? isoTag(new Date(m)) === D.erstellt : m > Date.parse(D.standAm))) D.standAm = new Date(m).toISOString();
+  AZ = { D, W: { alt: false, alle: '', g: {}, zwei: new Map(), auf: new Set(['unbekannt']), stand: a && a.am && a[D.ort] !== undefined && a.am > D.standAm ? 'app' : 'datei' } };
 }
 function azStart(fehler) {
   AZ = null; const e = S.einlesen;
@@ -1860,7 +1963,7 @@ function azStart(fehler) {
     ${fehler ? `<p class="danger" role="alert">${esc(fehler)}</p>` : ''}
     <label class="btn primary voll" for="az-datei">Datei auswählen</label><input type="file" id="az-datei" class="vh" accept=".csv,.pdf,text/csv,application/pdf,text/comma-separated-values,text/plain">
     <div><h3>${esc(ortName('konto'))}</h3><p class="muted">Der Kontoauszug als PDF.${e && e.bis && e.bis.konto ? ` Eingelesen bis ${tmj(e.bis.konto)}.` : ''}</p></div>
-    <div><h3>${esc(ortName('revolut'))}</h3><p class="muted">Auf „Mehr“ (drei Punkte), dann „Kontoauszug“, Format „Excel“.${e && e.bis && e.bis.revolut ? ` Eingelesen bis ${tmj(e.bis.revolut)}.` : ''}</p></div>
+    <div><h3>${esc(ortName('revolut'))}</h3><p class="muted">Auf „Mehr“ (drei Punkte), dann „Kontoauszug“. PDF oder Excel, beides geht.${e && e.bis && e.bis.revolut ? ` Eingelesen bis ${tmj(e.bis.revolut)}.` : ''}</p></div>
     ${e && e.am ? `<div><h3>Zuletzt eingelesen</h3><p class="muted">${zeitpunkt(e.am)} · ${esc(ortName(e.ort))} · ${e.neu.length} ${e.neu.length === 1 ? 'neuer Eintrag' : 'neue Einträge'}</p><button type="button" class="btn voll" data-a="az-zurueck">Dieses Einlesen rückgängig machen</button></div>` : ''}
     <div style="height:calc(var(--s2) + var(--unten))"></div>`, async () => '');
 }
@@ -1890,7 +1993,7 @@ function azFenster() {
     ${D.passt && !neu && !rest ? '<div class="banner info"><p><b>Nichts Neues.</b> Alles aus diesem Auszug steht schon in der App.</p></div>' : ''}
     ${raus.length ? `<div><div class="card-h"><h3>Ausgaben</h3><b class="amt">${eur(summe(zaehlt, g => g.summe))}</b></div>${raus.map(fachHtml).join('')}</div>` : ''}
     ${rein.length ? `<div><h3>${rein.every(um) ? 'Umgebucht' : rein.some(um) ? 'Umgebucht und bekommen' : 'Bekommen'}</h3>${rein.map(gruppe).join('')}${rein.some(um) ? '<p class="small muted">Beim Umbuchen wechselt das Geld nur den Platz. Es zählt nicht als Einnahme oder Ausgabe.</p>' : ''}</div>` : ''}
-    ${P.hand.length ? `<div><h3>Steht schon in der App</h3>${P.hand.map(({ r, b, zwei }, i) => `<div class="row az"><div class="kv"><b class="tt">${esc(r.um ? umTitel(r.um) : r.titel)}, ${tm(r.kauf)}</b><b class="amt">${eur(r.um ? r.betrag : r.w)}</b></div><p class="small muted">In der App: „${esc(b.titel || 'Ohne Namen')}“ vom ${tm(b.datum)}, ${eur(b.betrag)}${b.erledigt ? '' : b.art === 'einnahme' ? ', noch erwartet' : ', noch offen'}</p>${seg('az-h-' + i, [['ja', b.erledigt ? 'Ist dasselbe' : 'Ja, abhaken'], ['nein', 'Sind zwei']], zwei ? 'nein' : 'ja')}</div>`).join('')}</div>` : ''}
+    ${P.hand.length ? `<div><h3>Steht das schon in der App?</h3>${P.hand.map(({ r, b, zwei }, i) => `<div class="row az"><div class="kv"><b class="tt">${esc(r.um ? umTitel(r.um) : r.titel)}, ${tm(r.kauf)}</b><b class="amt">${eur(r.um ? r.betrag : r.w)}</b></div><p class="small muted">In der App: „${esc(b.titel || 'Ohne Namen')}“ vom ${tm(b.datum)}, ${eur(b.betrag)}${b.erledigt ? '' : b.art === 'einnahme' ? ', noch erwartet' : ', noch offen'}${!zwei && !r.um && r2(Math.abs(b.betrag)) !== r2(Math.abs(r.w)) ? `. Der Betrag wird auf ${eur(r.w)} geändert` : ''}</p>${seg('az-h-' + i, [['ja', b.erledigt ? 'Ist dasselbe' : 'Ja, abhaken'], ['nein', 'Sind zwei']], zwei ? 'nein' : 'ja')}</div>`).join('')}</div>` : ''}
     ${P.geaendert.length || P.storno.length ? `<div><h3>Hat sich geändert</h3>${P.geaendert.map(({ r, b }) => `<div class="kv"><span class="k">${esc(b.titel)}, ${tm(b.datum)}: jetzt ${r.status === 'da' ? 'fertig gebucht' : 'vorgemerkt'}</span><span class="amt">${eur(b.art === 'umbuchung' ? r.betrag : r.w)}</span></div>`).join('')}${P.storno.map(({ b }) => `<div class="kv"><span class="k">${esc(b.titel)}, ${tm(b.datum)}: storniert, ${b.warOffen ? 'ist wieder offen' : 'wird entfernt'}</span><span class="amt">${eur(b.betrag)}</span></div>`).join('')}</div>` : ''}
     ${rueck.length ? `<div><h3>Zurückgebucht</h3>${rueck.map(r => `<div class="kv"><span class="k">${esc(r.titel)}, ${tm(r.datum)}</span><span class="amt">${eur(r.w)}</span></div>`).join('')}<p class="small muted">Abgebucht und wieder zurückgekommen. Zählt nicht als Ausgabe, die Rechnung ist damit nicht bezahlt.</p></div>` : ''}
     ${P.alt || W.alt ? `<label class="check"><input type="checkbox" id="az-alt" ${W.alt ? 'checked' : ''}><span>Auch ${W.alt ? 'alles' : P.alt === 1 ? 'eine ältere Zeile' : `${P.alt} ältere Zeilen`} vor dem ${tm(azAb())} eintragen</span></label>` : ''}
@@ -1913,14 +2016,14 @@ function azFenster() {
   });
   form.addEventListener('seg', ev => {
     if (ev.target.id === 'az-stand') { W.stand = ev.detail; neuZeigen(); }
-    else if (ev.target.id.startsWith('az-h-')) { const k = P.hand[Number(ev.target.id.slice(5))].r.key; W.zwei[ev.detail === 'nein' ? 'add' : 'delete'](k); neuZeigen(); }
+    else if (ev.target.id.startsWith('az-h-')) { const k = P.hand[Number(ev.target.id.slice(5))].r.key; W.zwei.set(k, ev.detail === 'nein'); neuZeigen(); }
   });
 }
 async function azSpeichern() {
   const { D, W } = AZ, o = D.ort, P = azPlan(), am = jetztIso(), neu = [], frisch = new Map(), bereichId = n => { if (!frisch.has(n)) frisch.set(n, S.db.collection('bereiche').doc().id); return frisch.get(n); };
   const schritte = azSchritte(P, () => { const id = S.db.collection('buchungen').doc().id; neu.push(id); return id; }, bereichId, am), N = azDanach(schritte, P), diff = N.ziel != null && W.stand === 'datei' ? r2(N.ziel - N.R[o]) : 0;
   const alt = schritte.filter(([id]) => !neu.includes(id)).map(([id, d]) => ({ id, weg: !d, d: stripMeta(S.buchungen.find(b => b.id === id)) })), e = S.einlesen || {};
-  const davor = S.einlesen ? { ab: e.ab || null, weg: e.weg || [], regeln: e.regeln || {}, bis: e.bis || {}, ende: e.ende || {}, storniert: e.storniert || [] } : null, hier = new Set(P.gruppen.flatMap(g => g.zeilen.map(r => r.key)));
+  const davor = S.einlesen ? { ab: e.ab || null, weg: e.weg || [], regeln: e.regeln || {}, bis: e.bis || {}, ende: e.ende || {}, storniert: e.storniert || [] } : null, hier = new Set(P.gruppen.flatMap(g => g.zeilen.flatMap(r => [r.key, r.spur])));
   // Gemerkt wird nur, was in der Vorschau selbst umgestellt wurde. Ein einzelner Eintrag, der später geändert wird, ändert die Regel nicht.
   const regeln = { ...(e.regeln || {}) }; P.gruppen.forEach(g => { const w = W.g[g.k] || (g.unbekannt && W.alle ? g.wahl : null); if (w && w !== 'weg') regeln[g.k.replace(/\|weg$/, '')] = w.startsWith('b:neu:') ? 'b:' + bereichId(w.slice(6)) : w; });
   return schreiben(async () => {
@@ -1928,7 +2031,7 @@ async function azSpeichern() {
     for (const [n, id] of frisch) await S.db.doc('bereiche/' + id).set({ name: n, budget: 0, pos: pos + i++, geloescht: false, geaendert: am });
     for (const [id, d] of schritte) await (d ? S.db.doc('buchungen/' + id).set(d) : S.db.doc('buchungen/' + id).delete());
     const snap = await einstRef().get(), E = snap.exists ? snap.data() : {}, spaeter = !(e.bis && e.bis[o] > D.bis);
-    const doc = { am, ort: o, ab: W.alt && D.von < azAb() ? D.von : azAb(), weg: [...(e.weg || []).filter(k => !hier.has(k)), ...P.gruppen.filter(g => g.wahl === 'weg').flatMap(g => g.zeilen.map(r => r.key))], regeln, storniert: [...new Set([...(e.storniert || []), ...D.zeilen.filter(r => r.status === 'weg').map(r => r.basis), ...P.storno.map(({ b }) => b.beleg[o].split('|').slice(0, -2).join('|'))])].slice(-400), bis: { ...(e.bis || {}), ...(spaeter ? { [o]: D.bis } : {}) }, ende: { ...(e.ende || {}), ...(spaeter && D.stand != null ? { [o]: o === 'konto' ? D.stand : r2(D.stand - summe(D.zeilen.filter(r => r.status === 'offen'), r => r.w)) } : {}) }, neu, alt, bereiche: [...frisch.values()], davor };
+    const doc = { am, ort: o, ab: W.alt && D.von < azAb() ? D.von : azAb(), weg: [...(e.weg || []).filter(k => !hier.has(k)), ...P.gruppen.filter(g => g.wahl === 'weg').flatMap(g => g.zeilen.flatMap(r => r.spur ? [r.key, r.spur] : [r.key]))], regeln, storniert: [...new Set([...(e.storniert || []), ...D.zeilen.filter(r => r.status === 'weg').map(r => r.basis), ...P.storno.map(({ b }) => b.beleg[o].split('|').slice(0, -2).join('|'))])].slice(-400), bis: { ...(e.bis || {}), ...(spaeter ? { [o]: D.bis } : {}) }, ende: { ...(e.ende || {}), ...(spaeter && D.stand != null ? { [o]: o === 'konto' ? D.stand : r2(D.stand - summe(D.zeilen.filter(r => r.status === 'offen'), r => r.w)) } : {}) }, neu, alt, bereiche: [...frisch.values()], davor };
     if (diff) { Object.assign(doc, { diff, abgleichAm: E.abgleich.am, fehlte: E.abgleich[o] === undefined }); await einstRef().set({ ...E, abgleich: { ...E.abgleich, [o]: r2((Number(E.abgleich[o]) || 0) + diff) }, geaendert: am }); }
     await S.db.doc('haushalt/einlesen').set(doc);
   }, neu.length ? `${neu.length} ${neu.length === 1 ? 'Eintrag' : 'Einträge'} eingelesen` : 'Übernommen', 'einlesen');
@@ -2312,7 +2415,7 @@ document.addEventListener('change', async ev => {
   }
   if (el.id === 'az-datei') {
     const f = el.files && el.files[0]; if (!f) return;
-    try { await azLaden(f); } catch (err) { return azStart(typeof err === 'string' ? err : 'Die Datei konnte nicht gelesen werden. Es wurde nichts eingetragen.'); }
+    try { await azLaden(f); } catch (err) { return azStart(typeof err === 'string' ? `„${f.name}“: ${err}` : 'Die Datei konnte nicht gelesen werden. Es wurde nichts eingetragen.'); }
     return azFenster();
   }
   const a = el.dataset.a;
