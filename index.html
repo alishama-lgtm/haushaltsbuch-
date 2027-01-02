@@ -1801,13 +1801,13 @@ function baZeile({ tag, text, w }, stichtag) {
 /* Ab wann zählt ein Auszug? Ab dem Tag, den man selbst festlegt. Sonst ab dem laufenden Zyklus, oder ab dort, wo das Einlesen einmal begonnen hat. */
 const azFest = () => { const t = einst().auszugAb; return /^\d{4}-\d{2}-\d{2}$/.test(t || '') ? t : null; };
 const azAb = () => { const von = einst().zyklus.von, e = S.einlesen; return azFest() || (e && e.ab && e.ab < von ? e.ab : von); };
-/* Bei einem festen Tag gilt der Einkauf: am 31.12. gekauft und am 2.1. gebucht ist noch „davor“ */
-const azDavor = r => (azFest() ? r.kauf : r.datum) < azAb();
+/* Es gilt der Einkauf: am 31.12. gekauft und am 2.1. gebucht ist noch „davor“ */
+const azDavor = r => r.kauf < azAb();
 async function azAbSetzen(tag) {
-  if (!/^20\d\d-\d{2}-\d{2}$/.test(tag || '') || tag === azAb()) return false;
-  const ok = await einstAendern({ auszugAb: tag }, `Gezählt wird ab ${tmj(tag)}`);
+  if (!/^20\d\d-\d{2}-\d{2}$/.test(tag || '') || tag === azFest()) return false;
+  const anders = tag !== azAb(), ok = await einstAendern({ auszugAb: tag }, anders ? `Gezählt wird ab ${tmj(tag)}` : '');   // auch den angezeigten Tag festhalten, sonst wandert er mit dem nächsten Zyklus weiter
   if (ok) S.einst = { ...(S.einst || {}), auszugAb: tag };   // sofort, nicht erst mit der nächsten Meldung vom Speicher
-  return ok;
+  return ok && anders;
 }
 /* Übernommen wird der Tag erst beim Verlassen des Feldes: am iPhone ist der Kalender sonst nach jeder Bewegung wieder zu. true = er hat sich geändert */
 const azAbLesen = () => azAbSetzen($('#az-ab')?.value);
@@ -1851,7 +1851,8 @@ function azPlan() {
   const { D, W } = AZ, o = D.ort, P = { da: 0, schon: [], nurSummen: 0, geaendert: [], storno: [], andere: [], hand: [], gruppen: [], aus: [] }, e = S.einlesen || {};
   const eigene = S.buchungen.filter(b => b.beleg && b.beleg[o] && !b.beleg[o].endsWith('|g')), fest = new Map(eigene.map(b => [b.beleg[o], b])), spuren = new Map(eigene.filter(b => b.spur).map(b => [b.spur, b])), vorgemerkt = eigene.filter(b => b.vorgemerkt != null);
   const fertig = new Set(), rest = [], lebt = new Set(D.zeilen.filter(r => r.status !== 'weg').map(r => r.key)), frei = b => !!b && !fertig.has(b.id), offen = []; P.drin = fertig;
-  const passt = (b, r) => { fertig.add(b.id); if (b.vorgemerkt != null && (r.status === 'da' || r2(Math.abs(azKey(b.beleg[o]).betrag)) !== r2(Math.abs(r.betrag)))) P.geaendert.push({ r: r.start ? r : { ...r, kauf: azKey(b.beleg[o]).start || r.kauf }, b }); else { P.da++; if (r.status === 'offen' && b.vorgemerkt == null) P.schon.push({ r, b }); } };
+  const aelter = !!(e.standAm && e.standAm[o] > D.standAm);   // ein älterer Auszug ändert nichts mehr an Vormerkungen
+  const passt = (b, r) => { fertig.add(b.id); if (aelter && b.vorgemerkt != null && r.status === 'offen') { P.da++; P.schon.push({ r, b }); } else if (b.vorgemerkt != null && (r.status === 'da' || r2(Math.abs(azKey(b.beleg[o]).betrag)) !== r2(Math.abs(r.betrag)))) P.geaendert.push({ r: r.start ? r : { ...r, kauf: azKey(b.beleg[o]).start || r.kauf }, b }); else { P.da++; if (r.status === 'offen' && b.vorgemerkt == null) P.schon.push({ r, b }); } };
   const beste = (liste, r) => liste.filter(frei).map(b => ({ b, d: azGleiche(b.beleg[o], r) })).filter(x => x.d != null).sort((a, b) => a.d - b.d)[0]?.b;
   // 1. Was sicher dieselbe Zeile ist
   for (const r of D.zeilen.filter(r => r.status !== 'weg')) {
@@ -1875,7 +1876,7 @@ function azPlan() {
   uebrig = uebrig.filter(r => { const aus = eigenTot.has(r.basis) || tot.some(k => azGleiche(k + '|0|1', r) === 1000); if (aus) { P.da++; P.schon.push({ r, b: null }); } return !aus; });
   verteilen(false); rest.push(...uebrig);
   // Vorgemerkt, und jetzt weder gebucht noch storniert im Auszug, obwohl der Tag mitten darin liegt: Revolut hat es fallen lassen
-  vorgemerkt.filter(b => frei(b) && (b.kauf || b.datum) > D.von && (b.kauf || b.datum) < D.bis).forEach(b => P.storno.push({ b }));
+  if (!aelter) vorgemerkt.filter(b => frei(b) && (b.kauf || b.datum) > D.von && (b.kauf || b.datum) < D.bis).forEach(b => P.storno.push({ b }));
   const paare = rest.flatMap(r => S.buchungen.map(b => ({ r, b, d: azPasst(b, r, o) })).filter(x => x.d != null)).sort((a, b) => a.d - b.d), vergeben = new Set(), hand = new Map();
   paare.forEach(({ r, b }) => { if (!hand.has(r) && !vergeben.has(b.id)) { hand.set(r, b); vergeben.add(b.id); } });
   // Frühere Monate, zu denen es nur Summen gibt, bleiben unberührt: einzelne Einträge würden sie verdecken
@@ -1915,10 +1916,10 @@ function azSchritte(P, neueId, bereichId, am) {
   const gebuehrZu = b => S.buchungen.find(x => x.beleg && x.beleg[o] === b.beleg[o] + '|g');
   P.geaendert.forEach(({ r, b }) => {
     const { vorgemerkt, warOffen, ...rest } = stripMeta(b), unberuehrt = r2(Math.abs(b.betrag)) === Math.abs(r2(vorgemerkt));   // von Hand geänderte Beträge und Tage bleiben
-    out.push([b.id, { ...(b.datum === r.kauf ? aufTag({ ...rest }, r) : rest), beleg: { ...b.beleg, [o]: r.pdf ? b.beleg[o] : r.key }, ...(unberuehrt ? { betrag: (b.erstattung ? -1 : 1) * Math.abs(b.art === 'umbuchung' ? r.betrag : r.w) } : {}), ...merk(r, b.art === 'umbuchung'), ...(warOffen && r.status === 'offen' ? { warOffen } : {}), geaendert: am }]);
+    out.push([b.id, { ...(b.datum === r.kauf ? aufTag({ ...rest }, r) : rest), beleg: { ...b.beleg, [o]: r.key }, ...(unberuehrt ? { betrag: (b.erstattung ? -1 : 1) * Math.abs(b.art === 'umbuchung' ? r.betrag : r.w) } : {}), ...merk(r, b.art === 'umbuchung'), ...(warOffen && r.status === 'offen' ? { warOffen } : {}), geaendert: am }]);
     const g = gebuehrZu(b); if (b.art !== 'umbuchung') return;
-    if (!g) return gebuehr(r.pdf ? { ...r, key: b.beleg[o] } : r);
-    out.push([g.id, r.gebuehr > 0 ? { ...(b.datum === r.kauf ? aufTag(stripMeta(g), r) : stripMeta(g)), beleg: { ...g.beleg, [o]: (r.pdf ? b.beleg[o] : r.key) + '|g' }, betrag: r.gebuehr, geaendert: am } : null]);
+    if (!g) return gebuehr(r);   // der Schlüssel aus dem PDF hat keine Uhrzeit: bei zwei Vormerkungen im selben Geschäft wäre sie nur geraten
+    out.push([g.id, r.gebuehr > 0 ? { ...(b.datum === r.kauf ? aufTag(stripMeta(g), r) : stripMeta(g)), beleg: { ...g.beleg, [o]: r.key + '|g' }, betrag: r.gebuehr, geaendert: am } : null]);
   });
   P.storno.forEach(({ b }) => { out.push([b.id, b.warOffen ? { ...b.warOffen, geaendert: am } : null]); const g = gebuehrZu(b); if (g) out.push([g.id, null]); });   // war es eine geplante Rechnung, ist sie wieder offen
   // Die zweite Seite einer Umbuchung: ab wann zählt sie auf diesem Konto?
@@ -2046,7 +2047,7 @@ async function azSpeichern() {
   const { D, W } = AZ, o = D.ort, P = azPlan(), am = jetztIso(), neu = [], frisch = new Map(), bereichId = n => { if (!frisch.has(n)) frisch.set(n, S.db.collection('bereiche').doc().id); return frisch.get(n); };
   const schritte = azSchritte(P, () => { const id = S.db.collection('buchungen').doc().id; neu.push(id); return id; }, bereichId, am), N = azDanach(schritte, P), diff = N.ziel != null && W.stand === 'datei' ? r2(N.ziel - N.R[o]) : 0;
   const alt = schritte.filter(([id]) => !neu.includes(id)).map(([id, d]) => ({ id, weg: !d, d: stripMeta(S.buchungen.find(b => b.id === id)) })), e = S.einlesen || {};
-  const davor = S.einlesen ? { ab: e.ab || null, weg: e.weg || [], regeln: e.regeln || {}, bis: e.bis || {}, ende: e.ende || {}, storniert: e.storniert || [] } : null, hier = new Set([...P.gruppen.flatMap(g => g.zeilen), ...P.aus.filter(x => !x.davor).map(x => x.r)].flatMap(r => [r.key, r.spur]));
+  const davor = S.einlesen ? { ab: e.ab || null, weg: e.weg || [], regeln: e.regeln || {}, bis: e.bis || {}, ende: e.ende || {}, storniert: e.storniert || [], standAm: e.standAm || {} } : null, hier = new Set([...P.gruppen.flatMap(g => g.zeilen), ...P.aus.filter(x => !x.davor).map(x => x.r)].flatMap(r => [r.key, r.spur]));
   // Gemerkt wird nur, was in der Vorschau selbst umgestellt wurde. Ein einzelner Eintrag, der später geändert wird, ändert die Regel nicht.
   const regeln = { ...(e.regeln || {}) }; P.gruppen.forEach(g => { const w = W.g[g.k] || (g.unbekannt && W.alle ? g.wahl : null); if (w) regeln[g.k] = w.startsWith('b:neu:') ? 'b:' + bereichId(w.slice(6)) : w; });
   return schreiben(async () => {
@@ -2054,7 +2055,7 @@ async function azSpeichern() {
     for (const [n, id] of frisch) await S.db.doc('bereiche/' + id).set({ name: n, budget: 0, pos: pos + i++, geloescht: false, geaendert: am });
     for (const [id, d] of schritte) await (d ? S.db.doc('buchungen/' + id).set(d) : S.db.doc('buchungen/' + id).delete());
     const snap = await einstRef().get(), E = snap.exists ? snap.data() : {}, spaeter = !(e.bis && e.bis[o] > D.bis);
-    const doc = { am, ort: o, ab: azAb(), weg: [...(e.weg || []).filter(k => !hier.has(k)), ...P.aus.filter(x => !x.davor).flatMap(({ r }) => r.spur ? [r.key, r.spur] : [r.key])], regeln, storniert: [...new Set([...(e.storniert || []), ...D.zeilen.filter(r => r.status === 'weg').map(r => r.basis), ...P.storno.map(({ b }) => b.beleg[o].split('|').slice(0, -2).join('|'))])].slice(-400), bis: { ...(e.bis || {}), ...(spaeter ? { [o]: D.bis } : {}) }, ende: { ...(e.ende || {}), ...(spaeter && D.stand != null ? { [o]: o === 'konto' ? D.stand : r2(D.stand - summe(D.zeilen.filter(r => r.status === 'offen'), r => r.w)) } : {}) }, neu, alt, bereiche: [...frisch.values()], davor };
+    const doc = { am, ort: o, ab: azAb(), weg: [...(e.weg || []).filter(k => !hier.has(k)), ...P.aus.filter(x => !x.davor).flatMap(({ r }) => r.spur ? [r.key, r.spur] : [r.key])], regeln, storniert: [...new Set([...(e.storniert || []), ...D.zeilen.filter(r => r.status === 'weg').map(r => r.basis), ...P.storno.map(({ b }) => b.beleg[o].split('|').slice(0, -2).join('|'))])].slice(-400), bis: { ...(e.bis || {}), ...(spaeter ? { [o]: D.bis } : {}) }, ende: { ...(e.ende || {}), ...(spaeter && D.stand != null ? { [o]: o === 'konto' ? D.stand : r2(D.stand - summe(D.zeilen.filter(r => r.status === 'offen'), r => r.w)) } : {}) }, standAm: { ...(e.standAm || {}), [o]: [D.standAm, (e.standAm || {})[o] || ''].sort()[1] }, neu, alt, bereiche: [...frisch.values()], davor };
     if (diff) { Object.assign(doc, { diff, abgleichAm: E.abgleich.am, fehlte: E.abgleich[o] === undefined }); await einstRef().set({ ...E, abgleich: { ...E.abgleich, [o]: r2((Number(E.abgleich[o]) || 0) + diff) }, geaendert: am }); }
     await S.db.doc('haushalt/einlesen').set(doc);
   }, neu.length ? `${neu.length} ${neu.length === 1 ? 'Eintrag' : 'Einträge'} eingelesen` : 'Übernommen', 'einlesen');
@@ -2217,8 +2218,8 @@ async function zyklusAbschliessen({ ent = [], wieder = null, fuer = null } = {})
 }
 async function sicherung() {
   if (!S.downloads) return;
-  const { ab, weg, regeln, bis, ende, storniert } = S.einlesen || {};
-  const daten = { exportiert: jetztIso(), einstellungen: S.einst, buchungen: S.buchungen, fixkosten: S.fix, bereiche: S.bereiche, zyklen: S.zyklen, ...(S.einlesen ? { einlesen: { ab, weg, regeln, bis, ende, storniert } } : {}) };
+  const { ab, weg, regeln, bis, ende, storniert, standAm } = S.einlesen || {};
+  const daten = { exportiert: jetztIso(), einstellungen: S.einst, buchungen: S.buchungen, fixkosten: S.fix, bereiche: S.bereiche, zyklen: S.zyklen, ...(S.einlesen ? { einlesen: { ab, weg, regeln, bis, ende, storniert, standAm } } : {}) };
   try { await S.downloads.save({ filename: `haushaltsbuch-${heute()}.json`, data: JSON.stringify(daten, null, 2) }); if (!await einstAendern({ letzteSicherung: jetztIso() }, 'Sicherung gespeichert')) toast('Sicherung gespeichert. Der Speicher im Browser ist aber voll.'); }
   catch (e) { if (e?.code !== 'declined') toast('Herunterladen hat nicht geklappt.'); }
 }
@@ -2262,7 +2263,7 @@ function importPruefen(inhalt) {
   const el = d.einlesen;
   if (el && typeof el === 'object') {
     const texte = l => (Array.isArray(l) ? l : []).filter(x => typeof x === 'string'), paare = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => f(v)));
-    karte['haushalt/einlesen'] = { ab: /^\d{4}-\d{2}-\d{2}$/.test(el.ab) ? el.ab : null, weg: texte(el.weg), storniert: texte(el.storniert), regeln: paare(el.regeln, v => typeof v === 'string'), bis: paare(el.bis, v => /^\d{4}-\d{2}-\d{2}$/.test(v)), ende: paare(el.ende, v => typeof v === 'number') };
+    karte['haushalt/einlesen'] = { ab: /^\d{4}-\d{2}-\d{2}$/.test(el.ab) ? el.ab : null, weg: texte(el.weg), storniert: texte(el.storniert), regeln: paare(el.regeln, v => typeof v === 'string'), bis: paare(el.bis, v => /^\d{4}-\d{2}-\d{2}$/.test(v)), ende: paare(el.ende, v => typeof v === 'number'), standAm: paare(el.standAm, v => typeof v === 'string' && !isNaN(Date.parse(v))) };
   }
   sparUmstellen(karte);
   const n = pre => Object.keys(karte).filter(k => k.startsWith(pre + '/')).length;
