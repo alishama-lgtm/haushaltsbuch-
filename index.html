@@ -1749,6 +1749,7 @@ function azPasst(b, r, o) {
   return !b.erledigt && name && hier && tage <= 10 && Math.abs(Math.abs(r.w) - b.betrag) <= b.betrag * .3 ? wert + 40 : null;
 }
 const gruppeFuer = r => { const g = GRUPPEN.find(x => x[1].test(r.such)); if (!g) return null; if (!g[0]) return bereiche().some(b => b.id === 'lebensmittel') ? 'b:lebensmittel' : null; const da = bereiche().find(b => !b.ausWoche && b.id !== 'sonstiges' && (g[2].test(b.name) || titelSchluessel(b.name) === titelSchluessel(g[0]))); return 'b:' + (da ? da.id : 'neu:' + g[0]); };
+const zyklusVonTag = d => (zeitraeume().find(z => d >= z.von && d <= z.bis) || {}).von || '';
 const wahlGueltig = w => !!w && (!w.startsWith('b:') || w.startsWith('b:neu:') || bereiche().some(b => b.id === w.slice(2)));
 /* Jede Zeile bekommt genau einen Platz: schon da, geändert, storniert, schon eingetragen, zu alt oder neu */
 function azPlan() {
@@ -1790,7 +1791,7 @@ function azSchritte(P, neueId, bereichId, am) {
   const o = AZ.D.ort, out = [], bereichAus = w => w.startsWith('b:neu:') ? bereichId(w.slice(6)) : w.slice(2), kauf = r => r.kauf !== r.datum ? { kauf: r.kauf } : {}, merk = r => r.status === 'offen' ? { vorgemerkt: r.w } : {};
   P.geaendert.forEach(({ r, b }) => {
     const { vorgemerkt, ...rest } = stripMeta(b), unberuehrt = r2(Math.abs(b.betrag)) === Math.abs(r2(vorgemerkt));   // von Hand geänderte Beträge und Tage bleiben
-    out.push([b.id, { ...rest, ...(b.datum === r.kauf ? { datum: r.datum, ...kauf(r) } : {}), beleg: { ...b.beleg, [o]: r.key }, ...(unberuehrt ? { betrag: Math.abs(b.art === 'umbuchung' ? r.betrag : r.w) } : {}), ...merk(r), geaendert: am }]);
+    out.push([b.id, { ...rest, ...(b.datum === r.kauf ? { datum: r.datum, ...kauf(r) } : {}), beleg: { ...b.beleg, [o]: r.key }, ...(unberuehrt ? { betrag: (b.erstattung ? -1 : 1) * Math.abs(b.art === 'umbuchung' ? r.betrag : r.w) } : {}), ...merk(r), geaendert: am }]);
   });
   P.storno.forEach(({ b }) => out.push([b.id, null]));
   // Die zweite Seite einer Umbuchung: ab wann zählt sie auf diesem Konto?
@@ -1798,6 +1799,10 @@ function azSchritte(P, neueId, bereichId, am) {
   P.hand.filter(x => !x.zwei).forEach(({ r, b }) => {
     const { bereich, quelle, ...rest } = stripMeta(b), d = { ...rest, beleg: { ...(b.beleg || {}), [o]: r.key }, ...merk(r), erledigt: true, erledigtAm: b.erledigt ? b.erledigtAm || null : r.am, betrag: Math.abs(r.um ? r.betrag : r.w), geaendert: am };
     if (r.um) Object.assign(d, { art: 'umbuchung', richtung: r.um, titel: umTitel(r.um) }); else { d.quelle = o; if (bereich) d.bereich = bereich; if (b.vomVormonat) d.vomVormonat = false; }
+    // War es noch offen, zählt ab jetzt der Buchungstag statt des geplanten. Fixkosten bleiben dabei in ihrem Zyklus, sonst würde dort dieselbe Rechnung nochmal angelegt.
+    if (!b.erledigt && (!b.fixId || (b.zyklusVon || zyklusVonTag(b.datum)) === zyklusVonTag(r.datum))) {
+      const zv = zyklusFuer(r.datum); Object.assign(d, { datum: r.datum, ...kauf(r) }); delete d.zyklusVon; if (zv) d.zyklusVon = zv;
+    }
     out.push([b.id, d]);
   });
   P.gruppen.filter(g => g.wahl !== 'weg').flatMap(g => g.zeilen.map(r => [g, r])).sort((a, b) => b[1].datum.localeCompare(a[1].datum) || b[1].am.localeCompare(a[1].am)).forEach(([g, r]) => {
